@@ -27,12 +27,12 @@ en:{app_name:'Kitchen Cost Pro',email:'Username (letters or numbers)',password:'
  role_owner:'Owner',role_accounting_manager:'Accounting Manager',role_operations_manager:'Operations Manager',role_branch_manager:'Branch Manager',role_storekeeper:'Storekeeper',role_chef:'Chef / Production Manager',role_employee:'Employee',
  check_email:'Account created. Check your email to confirm, then sign in.',coming:'Coming next: production, inventory, purchases, transfers, expenses, combos, reports.'}
 };
-Object.assign(I18N.ar, RI18N.ar); Object.assign(I18N.en, RI18N.en);
+Object.assign(I18N.ar, RI18N.ar, II18N.ar); Object.assign(I18N.en, RI18N.en, II18N.en);
 const ROLES=['owner','accounting_manager','operations_manager','branch_manager','storekeeper','chef','employee'];
 
 let lang = localStorage.getItem('lang') || 'ar';
 let me = null, perms = new Set(), page = 'dashboard';
-const REF = {units:[],ingredient_categories:[],suppliers:[],branches:[]};
+const REF = {units:[],ingredient_categories:[],suppliers:[],branches:[],warehouses:[]};
 
 const t = k => (I18N[lang] && I18N[lang][k]) || k;
 const $ = s => document.querySelector(s);
@@ -115,7 +115,7 @@ async function boot(){
 
 /* ---------- الهيكل ---------- */
 const NAV = [
-  {k:'dashboard',i:'▦'},{k:'items',l:'ingredients',i:'🧂'},{k:'categories',i:'🏷️'},{k:'suppliers',i:'🚚'},{k:'recipes',i:'🍲'},
+  {k:'dashboard',i:'▦'},{k:'items',l:'ingredients',i:'🧂'},{k:'categories',i:'🏷️'},{k:'suppliers',i:'🚚'},{k:'recipes',i:'🍲'},{k:'inventory',i:'📦'},{k:'purchases',i:'🧾'},
   {k:'branches',i:'🏬'},{k:'users',i:'👥',owner:true},{k:'audit',i:'📜',perm:'audit.view'},{k:'settings',i:'⚙️'}
 ];
 function render(){
@@ -129,14 +129,14 @@ function render(){
         <span>${esc(me.full_name)} · ${t('role_'+me.role)}</span>${langBtn()}<button class="btn g s" id="out">${t('logout')}</button></div>
       <div class="content" id="content"></div>
     </div></div>`;
-  document.querySelectorAll('.nav').forEach(b => b.onclick = () => { page = b.dataset.p; recipeView = null; render(); });
+  document.querySelectorAll('.nav').forEach(b => b.onclick = () => { page = b.dataset.p; recipeView = null; poView = null; render(); });
   $('#menuBtn').onclick = () => $('#side').classList.toggle('open');
   $('#out').onclick = async () => { await sb.auth.signOut(); me = null; renderAuth(); };
   route();
 }
 function route(){
   if (MODULES[page]) return renderCrud(page);
-  ({dashboard:pageDashboard, recipes:pageRecipes, users:pageUsers, audit:pageAudit, settings:pageSettings}[page] || pageDashboard)();
+  ({dashboard:pageDashboard, recipes:pageRecipes, inventory:pageInventory, purchases:pagePurchases, users:pageUsers, audit:pageAudit, settings:pageSettings}[page] || pageDashboard)();
 }
 
 /* ---------- وحدات CRUD العامة ---------- */
@@ -233,6 +233,8 @@ async function count(tbl){ const {count:c} = await sb.from(tbl).select('*',{coun
 async function pageDashboard(){
   const [b,i,s,rc] = await Promise.all([count('branches'), count('items'), count('suppliers'), count('recipes')]);
   let act = '';
+  let invTiles = '';
+  try { invTiles = await invDashTiles(); } catch (e) {}
   if (has('audit.view')) {
     const {data} = await sb.from('audit_logs').select('*').order('created_at',{ascending:false}).limit(8);
     act = `<div class="card tw"><h3>${t('recent_activity')}</h3><table><tbody>${(data||[]).map(a =>
@@ -242,7 +244,7 @@ async function pageDashboard(){
     <div class="grid"><div class="card stat"><b>${nf(b)}</b><span>${t('total_branches')}</span></div>
     <div class="card stat"><b>${nf(i)}</b><span>${t('total_items')}</span></div>
     <div class="card stat"><b>${nf(s)}</b><span>${t('total_suppliers')}</span></div>
-    <div class="card stat"><b>${nf(rc)}</b><span>${t('total_recipes')}</span></div></div>${act}
+    <div class="card stat"><b>${nf(rc)}</b><span>${t('total_recipes')}</span></div></div>${invTiles}${act}
     <p style="color:var(--mu)">${t('coming')}</p>`;
 }
 async function pageUsers(){
