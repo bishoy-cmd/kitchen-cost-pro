@@ -1,0 +1,663 @@
+-- Kitchen Cost Pro | المرحلة 4 | المبيعات (كاشير) + المرتجع + الاستبدال + قائمة وجبات لكل فرع + سعة الوجبات
+-- شغّله مرة واحدة في Supabase > SQL Editor (بعد المراحل 1 و2 و3). آمن لو اتشغّل أكتر من مرة.
+
+create schema if not exists internal;
+create sequence if not exists sale_seq;
+create sequence if not exists sret_seq;
+
+-- ========== 1) دور الكاشير + أنواع حركات جديدة ==========
+do $$
+declare c text;
+begin
+  for c in select conname from pg_constraint
+            where conrelid = 'public.profiles'::regclass and contype = 'c' and pg_get_constraintdef(oid) like '%storekeeper%'
+  loop execute format('alter table public.profiles drop constraint %I', c); end loop;
+  for c in select conname from pg_constraint
+            where conrelid = 'public.inventory_transactions'::regclass and contype = 'c' and pg_get_constraintdef(oid) like '%supplier_return%'
+  loop execute format('alter table public.inventory_transactions drop constraint %I', c); end loop;
+end $$;
+alter table profiles add constraint profiles_role_check check (role in
+  ('owner','accounting_manager','operations_manager','branch_manager','storekeeper','chef','employee','cashier'));
+alter table inventory_transactions add constraint inventory_transactions_txn_type_check check (txn_type in
+  ('receipt','issue','waste','damage','adjust_in','adjust_out','count_in','count_out','supplier_return','reversal','sale','sale_return'));
+alter table inventory_transactions add column if not exists line_ref uuid;   -- ربط حركة الخصم ببند الفاتورة
+
+-- ========== 2) الجداول ==========
+create table if not exists branch_menu (                -- قائمة وجبات كل فرع وسعرها فيه
+  id uuid primary key default gen_random_uuid(),
+  branch_id uuid not null references branches(id),
+  recipe_id uuid not null references recipes(id),
+  price numeric not null check (price >= 0),
+  is_active boolean not null default true,
+  sort_order int not null default 0,
+  unique (branch_id, recipe_id)
+);
+
+create table if not exists sales (
+  id uuid primary key default gen_random_uuid(),
+  sale_no text unique not null default ('S-' || lpad(nextval('sale_seq')::text, 6, '0')),
+  client_key uuid unique,                               -- يمنع تكرار الفاتورة لو الضغط اتكرر
+  branch_id uuid not null references branches(id),
+  warehouse_id uuid not null references warehouses(id),
+  subtotal numeric not null check (subtotal >= 0),
+  discount numeric not null default 0 check (discount >= 0),
+  discount_reason text,
+  total numeric not null check (total >= 0),
+  credit_applied numeric not null default 0,            -- رصيد من مرتجع في حالة الاستبدال
+  paid numeric not null check (paid >= 0),
+  payment_method text not null check (payment_method in ('cash','card','credit')),
+  cash_received numeric,
+  exchange_return_id uuid,
+  cost_total numeric not null default 0,                -- التكلفة الفعلية (مخفية عن الكاشير)
+  cashier_id uuid,
+  cashier_name text,
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_sales_br on sales (branch_id, created_at desc);
+
+create table if not exists sale_lines (
+  id uuid primary key default gen_random_uuid(),
+  sale_id uuid not null references sales(id) on delete cascade,
+  recipe_id uuid not null references recipes(id),
+  name_ar text not null,
+  name_en text,
+  qty int not null check (qty > 0),
+  returned_qty int not null default 0 check (returned_qty >= 0),
+  unit_price numeric not null check (unit_price >= 0),
+  line_net numeric not null check (line_net >= 0),      -- بعد توزيع الخصم
+  line_cost numeric not null default 0,                 -- مخفي عن الكاشير
+  check (returned_qty <= qty)
+);
+
+create table if not exists sale_returns (
+  id uuid primary key default gen_random_uuid(),
+  return_no text unique not null default ('R-' || lpad(nextval('sret_seq')::text, 6, '0')),
+  sale_id uuid not null references sales(id),
+  sale_no text,
+  branch_id uuid not null references branches(id),
+  warehouse_id uuid not null references warehouses(id),
+  refund_amount numeric not null default 0,
+  credit_used numeric not null default 0,
+  cash_out numeric not null default 0,                  -- المدفوع فعليًا للعميل
+  method text not null check (method in ('cash','card')),
+  reason text not null,
+  restock boolean not null default false,
+  restocked_cost numeric not null default 0,            -- مخفي عن الكاشير
+  loss_cost numeric not null default 0,                 -- مخفي عن الكاشير
+  exchange_sale_id uuid,
+  user_id uuid,
+  user_name text,
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_sret_br on sale_returns (branch_id, created_at desc);
+
+create table if not exists return_lines (
+  id uuid primary key default gen_random_uuid(),
+  return_id uuid not null references sale_returns(id) on delete cascade,
+  sale_line_id uuid not null references sale_lines(id),
+  recipe_id uuid not null references recipes(id),
+  qty int not null check (qty > 0),
+  amount numeric not null default 0
+);
+
+-- ========== 3) دوال مساعدة ==========
+create or replace function wh_ok(w uuid) returns boolean language sql stable security definer set search_path = public as
+$$ select coalesce((select has_branch(branch_id) from warehouses where id = w)
+                   and my_role() is not null and my_role() <> 'cashier', false) $$;
+
+create or replace function not_cashier() returns boolean language sql stable security definer set search_path = public as
+$$ select coalesce(my_role() <> 'cashier', true) $$;
+
+create or replace function sale_ok(p_branch uuid, p_at timestamptz) returns boolean
+language sql stable security definer set search_path = public as
+$$ select coalesce(has_branch(p_branch) and my_role() is not null
+                   and (my_role() <> 'cashier' or p_at > now() - interval '24 hours'), false) $$;
+
+create or replace function sale_line_ok(p_sale uuid) returns boolean language sql stable security definer set search_path = public as
+$$ select coalesce((select sale_ok(branch_id, created_at) from sales where id = p_sale), false) $$;
+
+create or replace function return_line_ok(p_ret uuid) returns boolean language sql stable security definer set search_path = public as
+$$ select coalesce((select sale_ok(branch_id, created_at) from sale_returns where id = p_ret), false) $$;
+
+create or replace function internal.sales_wh(p_branch uuid) returns uuid language sql stable security definer set search_path = public as
+$$ select id from warehouses where branch_id = p_branch and is_active order by created_at, id limit 1 $$;
+
+-- تحويل آمن: يرجع NULL بدل ما يوقف الاستعلام لو الوحدة غير مناسبة
+create or replace function internal.safe_base(p_item uuid, p_unit uuid, p_qty numeric) returns numeric
+language plpgsql stable security definer set search_path = public as $$
+begin return to_base_qty(p_item, p_unit, p_qty); exception when others then return null; end $$;
+
+-- كم وجبة يكفيها مخزون مخزن معيّن (بدون الدفعات المنتهية). NULL = وصفة بلا مكونات
+create or replace function internal.menu_capacity(p_wh uuid)
+returns table(recipe_id uuid, capacity numeric, limiting_item uuid)
+language sql stable security definer set search_path = public as $$
+  with stock as (
+    select item_id, sum(qty_remaining) q from inventory_lots
+     where warehouse_id = p_wh and qty_remaining > 0 and (expiry_date is null or expiry_date >= current_date)
+     group by item_id),
+  need as (
+    select ri.recipe_id, ri.item_id,
+           internal.safe_base(ri.item_id, ri.unit_id, ri.qty) / r.servings / (i.yield_pct / 100.0) as per
+      from recipe_ingredients ri join recipes r on r.id = ri.recipe_id join items i on i.id = ri.item_id),
+  cap as (
+    select n.recipe_id, n.item_id,
+           case when n.per is null then 0 when n.per <= 0 then null else floor(coalesce(s.q, 0) / n.per) end as c
+      from need n left join stock s on s.item_id = n.item_id)
+  select r.id, min(cap.c), (array_agg(cap.item_id order by cap.c nulls last))[1]
+    from recipes r left join cap on cap.recipe_id = r.id group by r.id
+$$;
+
+-- خصم مخزون وجبة بنظام FEFO وتسجيل الحركة مرتبطة ببند الفاتورة. بترجّع التكلفة.
+create or replace function internal.sale_take(p_wh uuid, p_item uuid, p_qty numeric, p_sale uuid, p_line uuid, p_no text)
+returns numeric language plpgsql security definer set search_path = public as $$
+declare r record; v_left numeric := p_qty; v_take numeric; v_cost numeric := 0; v_base uuid;
+begin
+  select base_unit_id into v_base from items where id = p_item;
+  for r in select * from inventory_lots
+            where warehouse_id = p_wh and item_id = p_item and qty_remaining > 0
+              and (expiry_date is null or expiry_date >= current_date)
+            order by expiry_date nulls last, received_at, id for update
+  loop
+    exit when v_left <= 0;
+    v_take := least(r.qty_remaining, v_left);
+    update inventory_lots set qty_remaining = qty_remaining - v_take where id = r.id;
+    insert into inventory_transactions (txn_type, warehouse_id, item_id, lot_id, qty_base, unit_cost, entered_qty,
+      entered_unit_id, notes, ref_type, ref_id, line_ref, user_id, user_name)
+    values ('sale', p_wh, p_item, r.id, -v_take, r.unit_cost, v_take, v_base, 'Sale ' || p_no, 'sale', p_sale, p_line,
+            auth.uid(), cur_user_name());
+    v_cost := v_cost + v_take * r.unit_cost;
+    v_left := v_left - v_take;
+  end loop;
+  if v_left > 0 then raise exception 'Insufficient stock'; end if;
+  return v_cost;
+end $$;
+
+-- ========== 4) منطق البيع ==========
+create or replace function internal.do_sale(p_branch uuid, p_lines jsonb, p_method text, p_discount numeric,
+  p_reason text, p_cash numeric, p_credit numeric, p_key uuid, p_ex_ret uuid) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare
+  v_id uuid; v_wh uuid; v_no text; v_sub numeric := 0; v_disc numeric := coalesce(p_discount, 0); v_total numeric;
+  v_credit numeric; v_paid numeric; v_method text; v_alloc numeric := 0; v_cost numeric := 0; v_lc numeric;
+  v_items jsonb := '[]'::jsonb; v_cnt int; rec record; rr record; nd record; r2 record; v_av numeric;
+  v_lid uuid; v_lt numeric; v_ln numeric; v_rid uuid; v_q int; v_price numeric;
+begin
+  if p_key is not null then
+    select id into v_id from sales where client_key = p_key;
+    if found then return v_id; end if;
+  end if;
+  if not exists (select 1 from branches where id = p_branch and is_active) then raise exception 'Branch not found or inactive'; end if;
+  v_wh := internal.sales_wh(p_branch);
+  if v_wh is null then raise exception 'This branch has no warehouse'; end if;
+  if p_lines is null or jsonb_typeof(p_lines) <> 'array' or jsonb_array_length(p_lines) = 0 then
+    raise exception 'Add at least one line'; end if;
+  if v_disc < 0 then raise exception 'Invalid discount'; end if;
+
+  -- 1) تحقق من الوجبات (مدمجة لو اتكررت)
+  for rec in select (e->>'recipe_id')::uuid as rid, sum((e->>'qty')::int) as q
+               from jsonb_array_elements(p_lines) e group by 1
+  loop
+    if rec.q < 1 or rec.q > 999 then raise exception 'Invalid quantity'; end if;
+    select r.id, r.code, r.name_ar, r.name_en, bm.price into rr
+      from recipes r join branch_menu bm on bm.recipe_id = r.id and bm.branch_id = p_branch and bm.is_active
+     where r.id = rec.rid and r.is_active;
+    if not found then raise exception 'Meal is not available on this branch menu'; end if;
+    if not exists (select 1 from recipe_ingredients where recipe_id = rec.rid) then
+      raise exception 'Recipe % has no ingredients', rr.code; end if;
+    if exists (select 1 from recipe_ingredients ri where ri.recipe_id = rec.rid
+                and internal.safe_base(ri.item_id, ri.unit_id, ri.qty) is null) then
+      raise exception 'Recipe % has an invalid unit conversion', rr.code; end if;
+    v_items := v_items || jsonb_build_object('rid', rec.rid, 'q', rec.q, 'price', rr.price, 'na', rr.name_ar, 'ne', rr.name_en);
+    v_sub := v_sub + rr.price * rec.q;
+  end loop;
+  if v_disc > v_sub then raise exception 'Discount is larger than the total'; end if;
+  v_total := v_sub - v_disc;
+
+  -- 2) تحقق من كفاية المخزون لكل المكونات مجمّعة (بدون دفعات منتهية)
+  for nd in
+    select ri.item_id, i.code || '|' || i.name_ar || '|' || coalesce(i.name_en, i.name_ar) as code,
+           sum(round(internal.safe_base(ri.item_id, ri.unit_id, ri.qty) / rc.servings / (i.yield_pct / 100.0) * x.q, 4)) as need
+      from jsonb_to_recordset(v_items) as x(rid uuid, q int)
+      join recipe_ingredients ri on ri.recipe_id = x.rid
+      join recipes rc on rc.id = ri.recipe_id
+      join items i on i.id = ri.item_id
+     group by ri.item_id, i.code, i.name_ar, i.name_en
+  loop
+    select coalesce(sum(qty_remaining), 0) into v_av from inventory_lots
+     where warehouse_id = v_wh and item_id = nd.item_id and qty_remaining > 0
+       and (expiry_date is null or expiry_date >= current_date);
+    if v_av < nd.need then
+      raise exception 'Not enough stock of % (available %, needed %)', nd.code, round(v_av, 3), round(nd.need, 3);
+    end if;
+  end loop;
+
+  -- 3) الدفع
+  v_credit := least(greatest(coalesce(p_credit, 0), 0), v_total);
+  v_paid := v_total - v_credit;
+  if v_paid = 0 then v_method := 'credit';
+  else
+    if p_method not in ('cash','card') then raise exception 'Invalid payment method'; end if;
+    v_method := p_method;
+    if v_method = 'cash' and p_cash is not null and p_cash < v_paid then
+      raise exception 'Cash received is less than the amount due'; end if;
+  end if;
+
+  insert into sales (client_key, branch_id, warehouse_id, subtotal, discount, discount_reason, total, credit_applied, paid,
+                     payment_method, cash_received, exchange_return_id, cashier_id, cashier_name)
+  values (p_key, p_branch, v_wh, v_sub, v_disc, nullif(btrim(p_reason), ''), v_total, v_credit, v_paid,
+          v_method, case when v_method = 'cash' then p_cash end, p_ex_ret, auth.uid(), cur_user_name())
+  returning id, sale_no into v_id, v_no;
+
+  -- 4) البنود + الخصم من المخزون
+  v_cnt := jsonb_array_length(v_items);
+  for rec in select e, ord from jsonb_array_elements(v_items) with ordinality as t(e, ord) order by ord
+  loop
+    v_rid := (rec.e->>'rid')::uuid; v_q := (rec.e->>'q')::int; v_price := (rec.e->>'price')::numeric;
+    v_lt := v_price * v_q;
+    if rec.ord = v_cnt then v_ln := v_total - v_alloc;
+    else v_ln := case when v_sub = 0 then 0 else round(v_lt - v_disc * v_lt / v_sub, 2) end; end if;
+    v_alloc := v_alloc + v_ln;
+    insert into sale_lines (sale_id, recipe_id, name_ar, name_en, qty, unit_price, line_net)
+    values (v_id, v_rid, rec.e->>'na', rec.e->>'ne', v_q, v_price, v_ln) returning id into v_lid;
+    v_lc := 0;
+    for r2 in
+      select ri.item_id,
+             round(internal.safe_base(ri.item_id, ri.unit_id, ri.qty) / rc.servings / (i.yield_pct / 100.0) * v_q, 4) as raw
+        from recipe_ingredients ri join recipes rc on rc.id = ri.recipe_id join items i on i.id = ri.item_id
+       where ri.recipe_id = v_rid
+    loop
+      v_lc := v_lc + internal.sale_take(v_wh, r2.item_id, r2.raw, v_id, v_lid, v_no);
+    end loop;
+    update sale_lines set line_cost = round(v_lc, 4) where id = v_lid;
+    v_cost := v_cost + v_lc;
+  end loop;
+  update sales set cost_total = round(v_cost, 4) where id = v_id;
+  return v_id;
+end $$;
+
+create or replace function internal.do_return(p_sale uuid, p_lines jsonb, p_reason text, p_restock boolean, p_method text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare
+  s sales%rowtype; v_id uuid; v_no text; v_method text; e jsonb; ln sale_lines%rowtype; v_q int; v_amt numeric;
+  v_refund numeric := 0; v_restock numeric := 0; v_loss numeric := 0; r record; v_qty numeric; v_base uuid; v_n int := 0;
+begin
+  select * into s from sales where id = p_sale for update;
+  if not found then raise exception 'Sale not found'; end if;
+  if not has_branch(s.branch_id) then raise exception 'No access to this branch'; end if;
+  if not has_perm('sales.return_any') and s.created_at < now() - interval '24 hours' then
+    raise exception 'Return window has passed (24 hours)'; end if;
+  if coalesce(btrim(p_reason), '') = '' then raise exception 'A reason is required'; end if;
+  if p_lines is null or jsonb_typeof(p_lines) <> 'array' or jsonb_array_length(p_lines) = 0 then
+    raise exception 'Add at least one line'; end if;
+  v_method := coalesce(p_method, case when s.payment_method = 'card' then 'card' else 'cash' end);
+  if v_method not in ('cash','card') then raise exception 'Invalid payment method'; end if;
+
+  insert into sale_returns (sale_id, sale_no, branch_id, warehouse_id, method, reason, restock, user_id, user_name)
+  values (s.id, s.sale_no, s.branch_id, s.warehouse_id, v_method, btrim(p_reason), coalesce(p_restock, false), auth.uid(), cur_user_name())
+  returning id, return_no into v_id, v_no;
+
+  for e in select * from jsonb_array_elements(p_lines) loop
+    v_q := (e->>'qty')::int;
+    if v_q is null or v_q < 1 then raise exception 'Invalid quantity'; end if;
+    select * into ln from sale_lines where id = (e->>'sale_line_id')::uuid and sale_id = s.id for update;
+    if not found then raise exception 'Sale line not found'; end if;
+    if ln.returned_qty + v_q > ln.qty then raise exception 'Cannot return more than sold'; end if;
+    v_amt := round(ln.line_net * (ln.returned_qty + v_q) / ln.qty, 2) - round(ln.line_net * ln.returned_qty / ln.qty, 2);
+    update sale_lines set returned_qty = returned_qty + v_q where id = ln.id;
+    insert into return_lines (return_id, sale_line_id, recipe_id, qty, amount) values (v_id, ln.id, ln.recipe_id, v_q, v_amt);
+    v_refund := v_refund + v_amt; v_n := v_n + 1;
+    if coalesce(p_restock, false) then
+      -- رجّع للمخزن نفس الكميات اللي اتخصمت فعليًا (بنفس التكلفة وأقرب تاريخ انتهاء)
+      for r in select t.item_id, -sum(t.qty_base) as q, sum(-t.total_cost) as c, min(l.expiry_date) as exp
+                 from inventory_transactions t join inventory_lots l on l.id = t.lot_id
+                where t.line_ref = ln.id and t.txn_type = 'sale' group by t.item_id
+      loop
+        v_qty := round(r.q * v_q / ln.qty, 4);
+        if v_qty > 0 then
+          select base_unit_id into v_base from items where id = r.item_id;
+          perform internal.inv_add(s.warehouse_id, r.item_id, v_qty, r.c / r.q, r.exp, null, 'sale_return', v_qty, v_base,
+                                   'Return ' || v_no, 'sale_return', v_id);
+          v_restock := v_restock + v_qty * r.c / r.q;
+        end if;
+      end loop;
+    else
+      v_loss := v_loss + ln.line_cost * v_q / ln.qty;
+    end if;
+  end loop;
+  update sale_returns set refund_amount = v_refund, cash_out = v_refund,
+         restocked_cost = round(v_restock, 4), loss_cost = round(v_loss, 4) where id = v_id;
+  return v_id;
+end $$;
+
+-- ========== 5) الدوال التي يستدعيها التطبيق ==========
+create or replace function sale_create(p_branch uuid, p_lines jsonb, p_method text, p_discount numeric default 0,
+  p_reason text default null, p_cash numeric default null, p_key uuid default null) returns uuid
+language plpgsql security definer set search_path = public as $$
+begin
+  if not has_perm('sales.pos') then raise exception 'Not allowed'; end if;
+  if not has_branch(p_branch) then raise exception 'No access to this branch'; end if;
+  if coalesce(p_discount, 0) > 0 then
+    if not has_perm('sales.discount') then raise exception 'Not allowed to give discounts'; end if;
+    if coalesce(btrim(p_reason), '') = '' then raise exception 'A discount reason is required'; end if;
+  end if;
+  return internal.do_sale(p_branch, p_lines, p_method, p_discount, p_reason, p_cash, 0, p_key, null);
+end $$;
+
+create or replace function sale_return(p_sale uuid, p_lines jsonb, p_reason text, p_restock boolean default false,
+  p_method text default null) returns uuid
+language plpgsql security definer set search_path = public as $$
+begin
+  if not has_perm('sales.return') then raise exception 'Not allowed'; end if;
+  return internal.do_return(p_sale, p_lines, p_reason, p_restock, p_method);
+end $$;
+
+-- استبدال: مرتجع + فاتورة جديدة في عملية واحدة (لو فشل جزء يتلغي الكل)
+create or replace function sale_exchange(p_sale uuid, p_return_lines jsonb, p_reason text, p_restock boolean,
+  p_new_lines jsonb, p_method text default null, p_cash numeric default null, p_key uuid default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare s sales%rowtype; v_ret uuid; v_new uuid; v_ref numeric; v_used numeric;
+begin
+  if not (has_perm('sales.return') and has_perm('sales.pos')) then raise exception 'Not allowed'; end if;
+  if p_key is not null then
+    select id, exchange_return_id into v_new, v_ret from sales where client_key = p_key;
+    if found then return jsonb_build_object('sale_id', v_new, 'return_id', v_ret); end if;
+  end if;
+  select * into s from sales where id = p_sale;
+  if not found then raise exception 'Sale not found'; end if;
+  if not has_branch(s.branch_id) then raise exception 'No access to this branch'; end if;
+  v_ret := internal.do_return(p_sale, p_return_lines, p_reason, p_restock, p_method);
+  select refund_amount into v_ref from sale_returns where id = v_ret;
+  v_new := internal.do_sale(s.branch_id, p_new_lines, p_method, 0, null, p_cash, v_ref, p_key, v_ret);
+  select credit_applied into v_used from sales where id = v_new;
+  update sale_returns set exchange_sale_id = v_new, credit_used = v_used, cash_out = refund_amount - v_used where id = v_ret;
+  return jsonb_build_object('sale_id', v_new, 'return_id', v_ret);
+end $$;
+
+create or replace function menu_set(p_branch uuid, p_recipe uuid, p_price numeric, p_active boolean) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not has_perm('sales.menu') then raise exception 'Not allowed'; end if;
+  if not has_branch(p_branch) then raise exception 'No access to this branch'; end if;
+  if p_price is null or p_price < 0 then raise exception 'Invalid price'; end if;
+  if not exists (select 1 from recipes where id = p_recipe and is_active) then raise exception 'Recipe not found or inactive'; end if;
+  insert into branch_menu (branch_id, recipe_id, price, is_active, sort_order)
+  values (p_branch, p_recipe, p_price, coalesce(p_active, true),
+          coalesce((select max(sort_order) from branch_menu where branch_id = p_branch), 0) + 1)
+  on conflict (branch_id, recipe_id) do update set price = excluded.price, is_active = excluded.is_active;
+end $$;
+
+create or replace function menu_add_all(p_branch uuid) returns int
+language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  if not has_perm('sales.menu') then raise exception 'Not allowed'; end if;
+  if not has_branch(p_branch) then raise exception 'No access to this branch'; end if;
+  with ins as (
+    insert into branch_menu (branch_id, recipe_id, price, is_active, sort_order)
+    select p_branch, r.id, r.selling_price, true,
+           coalesce((select max(sort_order) from branch_menu where branch_id = p_branch), 0) + row_number() over (order by r.code)
+      from recipes r where r.is_active
+       and not exists (select 1 from branch_menu m where m.branch_id = p_branch and m.recipe_id = r.id)
+    returning 1)
+  select count(*) into n from ins;
+  return n;
+end $$;
+
+-- قائمة الكاشير: وجبات الفرع + السعر + كم وجبة متاحة (بدون أي تكلفة)
+drop function if exists pos_menu(uuid);
+create or replace function pos_menu(p_branch uuid)
+returns table(recipe_id uuid, code text, name_ar text, name_en text, emoji text, image_url text,
+              price numeric, capacity numeric, limiting_ar text, limiting_en text, category text)
+language sql stable security definer set search_path = public as $$
+  select r.id, r.code, r.name_ar, r.name_en, r.emoji, r.image_url, bm.price, c.capacity, li.name_ar, li.name_en, r.category
+    from branch_menu bm
+    join recipes r on r.id = bm.recipe_id and r.is_active
+    left join internal.menu_capacity(internal.sales_wh(p_branch)) c on c.recipe_id = r.id
+    left join items li on li.id = c.limiting_item
+   where bm.branch_id = p_branch and bm.is_active
+     and has_branch(p_branch) and (has_perm('sales.pos') or has_perm('sales.report'))
+   order by bm.sort_order, r.name_ar
+$$;
+
+create or replace function sales_report(p_branch uuid, p_from timestamptz, p_to timestamptz) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare v jsonb; v_br uuid[];
+begin
+  if not has_perm('sales.report') then raise exception 'Not allowed'; end if;
+  if p_from is null or p_to is null then raise exception 'Invalid period'; end if;
+  if p_branch is not null and not has_branch(p_branch) then raise exception 'No access to this branch'; end if;
+  select coalesce(array_agg(id), '{}') into v_br from branches where has_branch(id) and (p_branch is null or id = p_branch);
+  with s as (select * from sales where created_at >= p_from and created_at < p_to and branch_id = any(v_br)),
+       r as (select * from sale_returns where created_at >= p_from and created_at < p_to and branch_id = any(v_br)),
+       sold as (select l.recipe_id, max(l.name_ar) na, max(l.name_en) ne, sum(l.qty) q, sum(l.returned_qty) rq, sum(l.line_net) rev
+                  from sale_lines l join s on s.id = l.sale_id group by l.recipe_id),
+       refd as (select rl.recipe_id, sum(rl.amount) amt from return_lines rl join r on r.id = rl.return_id group by rl.recipe_id)
+  select jsonb_build_object(
+    'sales_count', (select count(*) from s),
+    'gross', (select coalesce(sum(subtotal), 0) from s),
+    'discounts', (select coalesce(sum(discount), 0) from s),
+    'sales_total', (select coalesce(sum(total), 0) from s),
+    'returns_count', (select count(*) from r),
+    'refunds', (select coalesce(sum(refund_amount), 0) from r),
+    'cash_in', (select coalesce(sum(paid), 0) from s where payment_method = 'cash'),
+    'card_in', (select coalesce(sum(paid), 0) from s where payment_method = 'card'),
+    'cash_out', (select coalesce(sum(cash_out), 0) from r where method = 'cash'),
+    'card_out', (select coalesce(sum(cash_out), 0) from r where method = 'card'),
+    'cogs', (select coalesce(sum(cost_total), 0) from s) - (select coalesce(sum(restocked_cost), 0) from r),
+    'by_meal', (select coalesce(jsonb_agg(jsonb_build_object('recipe_id', sold.recipe_id, 'name_ar', na, 'name_en', ne,
+                  'qty', q, 'returned', rq, 'revenue', rev - coalesce(refd.amt, 0)) order by q desc), '[]'::jsonb)
+                  from sold left join refd on refd.recipe_id = sold.recipe_id),
+    'closings', (select coalesce(jsonb_agg(jsonb_build_object('branch_id', c.branch_id, 'user_name', c.user_name, 'at', c.created_at, 'sales_count', c.sales_count,
+                  'expected_cash', c.expected_cash, 'counted_cash', c.counted_cash, 'diff', c.diff_cash, 'card_total', c.card_total, 'note', c.note) order by c.created_at desc), '[]'::jsonb)
+                  from cash_closings c where c.branch_id = any(v_br) and c.created_at >= p_from and c.created_at < p_to),
+    'by_cashier', (select coalesce(jsonb_agg(jsonb_build_object('name', nm, 'count', c, 'total', tt) order by tt desc), '[]'::jsonb)
+                  from (select coalesce(cashier_name, '—') nm, count(*) c, sum(total) tt from s group by 1) z),
+    'by_branch', (select coalesce(jsonb_agg(jsonb_build_object('branch_id', b.id, 'name_ar', b.name_ar, 'name_en', b.name_en,
+                  'sales_count', (select count(*) from s where s.branch_id = b.id),
+                  'sales_total', (select coalesce(sum(total), 0) from s where s.branch_id = b.id),
+                  'refunds', (select coalesce(sum(refund_amount), 0) from r where r.branch_id = b.id)) order by b.name_ar), '[]'::jsonb)
+                  from branches b where b.id = any(v_br))
+  ) into v;
+  return v;
+end $$;
+
+-- نظرة سريعة على كل فرع: مبيعات اليوم + كام وجبة نفدت + أصناف ناقصة
+create or replace function branches_overview() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare v_tz text := coalesce((select value #>> '{}' from app_settings where key = 'timezone'), 'Africa/Cairo');
+        v_from timestamptz := date_trunc('day', now() at time zone v_tz) at time zone v_tz;
+        b record; w uuid; v_out jsonb := '[]'::jsonb; n_out int; n_low int;
+begin
+  if not has_perm('sales.report') then raise exception 'Not allowed'; end if;
+  for b in select * from branches where is_active and has_branch(id) order by name_ar loop
+    w := internal.sales_wh(b.id);
+    select count(*) filter (where q = 0 and (used or min_stock > 0)), count(*) filter (where q > 0 and min_stock > 0 and q <= min_stock)
+      into n_out, n_low
+      from (select i.min_stock,
+                   coalesce((select sum(qty_remaining) from inventory_lots where warehouse_id = w and item_id = i.id and qty_remaining > 0), 0) q,
+                   exists (select 1 from branch_menu bm join recipe_ingredients ri on ri.recipe_id = bm.recipe_id
+                            where bm.branch_id = b.id and bm.is_active and ri.item_id = i.id) used
+              from items i where i.is_active) x;
+    v_out := v_out || jsonb_build_object(
+      'branch_id', b.id, 'name_ar', b.name_ar, 'name_en', b.name_en,
+      'sales_count', (select count(*) from sales where branch_id = b.id and created_at >= v_from),
+      'sales_total', (select coalesce(sum(total), 0) from sales where branch_id = b.id and created_at >= v_from),
+      'refunds', (select coalesce(sum(refund_amount), 0) from sale_returns where branch_id = b.id and created_at >= v_from),
+      'cash', (select coalesce(sum(paid), 0) from sales where branch_id = b.id and created_at >= v_from and payment_method = 'cash')
+            - (select coalesce(sum(cash_out), 0) from sale_returns where branch_id = b.id and created_at >= v_from and method = 'cash'),
+      'card', (select coalesce(sum(paid), 0) from sales where branch_id = b.id and created_at >= v_from and payment_method = 'card')
+            - (select coalesce(sum(cash_out), 0) from sale_returns where branch_id = b.id and created_at >= v_from and method = 'card'),
+      'menu_total', (select count(*) from branch_menu bm join recipes r on r.id = bm.recipe_id where bm.branch_id = b.id and bm.is_active and r.is_active),
+      'menu_out', (select count(*) from branch_menu bm join internal.menu_capacity(w) c on c.recipe_id = bm.recipe_id
+                    where bm.branch_id = b.id and bm.is_active and c.capacity = 0),
+      'items_out', n_out, 'items_low', n_low);
+  end loop;
+  return v_out;
+end $$;
+
+-- ========== 5b) إغلاق الوردية (جرد الدرج) ==========
+create table if not exists cash_closings (
+  id uuid primary key default gen_random_uuid(),
+  branch_id uuid not null references branches(id),
+  period_from timestamptz not null,
+  period_to timestamptz not null default now(),
+  sales_count int not null default 0,
+  returns_count int not null default 0,
+  expected_cash numeric not null,
+  counted_cash numeric not null check (counted_cash >= 0),
+  diff_cash numeric not null,
+  card_total numeric not null default 0,
+  note text,
+  user_id uuid,
+  user_name text,
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_close_br on cash_closings (branch_id, created_at desc);
+
+-- الكاشير يعدّ الدرج الأول (جرد أعمى) وبعدين النظام يقارن. بيحسب من آخر إغلاق للفرع (أو أول اليوم)
+create or replace function shift_close(p_branch uuid, p_counted numeric, p_note text default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_tz text := coalesce((select value #>> '{}' from app_settings where key = 'timezone'), 'Africa/Cairo');
+        v_from timestamptz; v_to timestamptz := now(); v_exp numeric; v_card numeric; v_sc int; v_rc int; v_id uuid;
+begin
+  if not has_perm('sales.pos') then raise exception 'Not allowed'; end if;
+  if not has_branch(p_branch) then raise exception 'No access to this branch'; end if;
+  if p_counted is null or p_counted < 0 then raise exception 'Invalid amount'; end if;
+  perform 1 from branches where id = p_branch for update;     -- يمنع إغلاقين في نفس اللحظة
+  select coalesce((select max(period_to) from cash_closings where branch_id = p_branch),
+                  date_trunc('day', now() at time zone v_tz) at time zone v_tz) into v_from;
+  select coalesce(sum(paid) filter (where payment_method = 'cash'), 0), coalesce(sum(paid) filter (where payment_method = 'card'), 0), count(*)
+    into v_exp, v_card, v_sc from sales where branch_id = p_branch and created_at > v_from and created_at <= v_to;
+  select v_exp - coalesce(sum(cash_out) filter (where method = 'cash'), 0), v_card - coalesce(sum(cash_out) filter (where method = 'card'), 0), count(*)
+    into v_exp, v_card, v_rc from sale_returns where branch_id = p_branch and created_at > v_from and created_at <= v_to;
+  insert into cash_closings (branch_id, period_from, period_to, sales_count, returns_count, expected_cash, counted_cash, diff_cash,
+                             card_total, note, user_id, user_name)
+  values (p_branch, v_from, v_to, v_sc, v_rc, v_exp, p_counted, p_counted - v_exp, v_card, nullif(btrim(p_note), ''), auth.uid(), cur_user_name())
+  returning id into v_id;
+  return jsonb_build_object('id', v_id, 'from', v_from, 'to', v_to, 'sales_count', v_sc, 'returns_count', v_rc,
+                            'expected_cash', v_exp, 'counted_cash', p_counted, 'diff', p_counted - v_exp, 'card_total', v_card);
+end $$;
+
+-- ========== 6) الأمان ==========
+alter table branch_menu enable row level security;
+alter table sales enable row level security;
+alter table sale_lines enable row level security;
+alter table sale_returns enable row level security;
+alter table return_lines enable row level security;
+alter table cash_closings enable row level security;
+
+revoke all on branch_menu, sales, sale_lines, sale_returns, return_lines, cash_closings from authenticated, anon;
+grant select on cash_closings to authenticated;
+grant select on branch_menu to authenticated;
+-- أعمدة التكلفة غير ممنوحة للقراءة المباشرة: لا الكاشير ولا غيره يقرأها إلا عبر تقارير الصلاحيات
+grant select (id, sale_no, branch_id, warehouse_id, subtotal, discount, discount_reason, total, credit_applied, paid,
+              payment_method, cash_received, exchange_return_id, cashier_id, cashier_name, created_at) on sales to authenticated;
+grant select (id, sale_id, recipe_id, name_ar, name_en, qty, returned_qty, unit_price, line_net) on sale_lines to authenticated;
+grant select (id, return_no, sale_id, sale_no, branch_id, warehouse_id, refund_amount, credit_used, cash_out, method,
+              reason, restock, exchange_sale_id, user_id, user_name, created_at) on sale_returns to authenticated;
+grant select on return_lines to authenticated;
+
+drop policy if exists p_bm_sel on branch_menu;
+drop policy if exists p_sale_sel on sales;
+drop policy if exists p_sl_sel on sale_lines;
+drop policy if exists p_sr_sel on sale_returns;
+drop policy if exists p_rl_sel on return_lines;
+drop policy if exists p_cc_sel on cash_closings;
+create policy p_bm_sel on branch_menu for select to authenticated using (has_branch(branch_id));
+create policy p_sale_sel on sales for select to authenticated using (sale_ok(branch_id, created_at));
+create policy p_sl_sel on sale_lines for select to authenticated using (sale_line_ok(sale_id));
+create policy p_sr_sel on sale_returns for select to authenticated using (sale_ok(branch_id, created_at));
+create policy p_rl_sel on return_lines for select to authenticated using (return_line_ok(return_id));
+-- نتيجة إغلاق الوردية يراها أصحاب صلاحية التقارير فقط (الكاشير يرى النتيجة لحظة الإغلاق بس)
+create policy p_cc_sel on cash_closings for select to authenticated using (has_branch(branch_id) and has_perm('sales.report'));
+
+-- الكاشير لا يرى أسعار الشراء ولا الوصفات ولا الموردين (بيشوف الوجبات من pos_menu فقط)
+drop policy if exists p_it_sel on items;
+create policy p_it_sel on items for select to authenticated using (not_cashier());
+drop policy if exists p_rec_sel on recipes;
+create policy p_rec_sel on recipes for select to authenticated using (not_cashier());
+drop policy if exists p_ri_sel on recipe_ingredients;
+create policy p_ri_sel on recipe_ingredients for select to authenticated using (not_cashier());
+drop policy if exists p_sup_sel on suppliers;
+create policy p_sup_sel on suppliers for select to authenticated using (not_cashier());
+drop policy if exists p_si_sel on supplier_items;
+create policy p_si_sel on supplier_items for select to authenticated using (not_cashier());
+
+-- الدوال: للمستخدمين المسجّلين فقط
+revoke all on function sale_create(uuid,jsonb,text,numeric,text,numeric,uuid) from public, anon;
+revoke all on function sale_return(uuid,jsonb,text,boolean,text) from public, anon;
+revoke all on function sale_exchange(uuid,jsonb,text,boolean,jsonb,text,numeric,uuid) from public, anon;
+revoke all on function menu_set(uuid,uuid,numeric,boolean) from public, anon;
+revoke all on function menu_add_all(uuid) from public, anon;
+revoke all on function pos_menu(uuid) from public, anon;
+revoke all on function sales_report(uuid,timestamptz,timestamptz) from public, anon;
+revoke all on function branches_overview() from public, anon;
+revoke all on function shift_close(uuid,numeric,text) from public, anon;
+grant execute on function sale_create(uuid,jsonb,text,numeric,text,numeric,uuid) to authenticated;
+grant execute on function sale_return(uuid,jsonb,text,boolean,text) to authenticated;
+grant execute on function sale_exchange(uuid,jsonb,text,boolean,jsonb,text,numeric,uuid) to authenticated;
+grant execute on function menu_set(uuid,uuid,numeric,boolean) to authenticated;
+grant execute on function menu_add_all(uuid) to authenticated;
+grant execute on function pos_menu(uuid) to authenticated;
+grant execute on function sales_report(uuid,timestamptz,timestamptz) to authenticated;
+grant execute on function branches_overview() to authenticated;
+grant execute on function shift_close(uuid,numeric,text) to authenticated;
+
+-- ========== 7) منع عكس حركات البيع من شاشة المخزون (تُصحَّح بالمرتجع فقط) ==========
+create or replace function inv_reverse(p_txn uuid, p_reason text) returns void
+language plpgsql security definer set search_path = public as $$
+declare t inventory_transactions%rowtype; l inventory_lots%rowtype;
+begin
+  if not has_perm('inventory.reverse') then raise exception 'Not allowed'; end if;
+  if coalesce(btrim(p_reason), '') = '' then raise exception 'A reason is required'; end if;
+  select * into t from inventory_transactions where id = p_txn;
+  if not found then raise exception 'Transaction not found'; end if;
+  if not wh_ok(t.warehouse_id) then raise exception 'No access to this warehouse'; end if;
+  if t.txn_type = 'reversal' then raise exception 'A reversal cannot be reversed'; end if;
+  if t.ref_type in ('po','production','transfer','sale','sale_return') then
+    raise exception 'This movement must be corrected from its source document'; end if;
+  if exists (select 1 from inventory_transactions where reversal_of = t.id) then
+    raise exception 'Already reversed'; end if;
+  select * into l from inventory_lots where id = t.lot_id for update;
+  if t.qty_base < 0 then
+    update inventory_lots set qty_remaining = qty_remaining - t.qty_base where id = l.id;
+  else
+    if l.qty_remaining < t.qty_base then raise exception 'Stock from this movement was already used'; end if;
+    update inventory_lots set qty_remaining = qty_remaining - t.qty_base where id = l.id;
+  end if;
+  insert into inventory_transactions (txn_type, warehouse_id, item_id, lot_id, qty_base, unit_cost, notes,
+    ref_type, ref_id, reversal_of, user_id, user_name)
+  values ('reversal', t.warehouse_id, t.item_id, t.lot_id, -t.qty_base, t.unit_cost, p_reason,
+          'reversal', t.id, t.id, auth.uid(), cur_user_name());
+end $$;
+
+-- ========== 8) الصلاحيات الافتراضية للأدوار ==========
+-- الكاشير: بيع + مرتجع/استبدال خلال 24 ساعة فقط. مدير الفرع: بيع + خصم + مرتجع بلا مهلة + تقارير فرعه + المخزون والاستلام.
+insert into role_permissions (role, permission) values
+  ('cashier','sales.pos'), ('cashier','sales.return'),
+  ('branch_manager','sales.pos'), ('branch_manager','sales.return'), ('branch_manager','sales.return_any'),
+  ('branch_manager','sales.discount'), ('branch_manager','sales.report'),
+  ('branch_manager','inventory.move'), ('branch_manager','purchases.receive'), ('branch_manager','purchases.manage'),
+  ('operations_manager','sales.pos'), ('operations_manager','sales.return'), ('operations_manager','sales.return_any'),
+  ('operations_manager','sales.discount'), ('operations_manager','sales.report'), ('operations_manager','sales.menu'),
+  ('accounting_manager','sales.report')
+on conflict do nothing;
+
+insert into app_settings (key, value) values ('timezone', '"Africa/Cairo"') on conflict do nothing;
+
+-- سجل التدقيق
+drop trigger if exists audit_sales on sales;
+create trigger audit_sales after insert or update or delete on sales for each row execute function audit_trg();
+drop trigger if exists audit_sale_returns on sale_returns;
+create trigger audit_sale_returns after insert or update or delete on sale_returns for each row execute function audit_trg();
+drop trigger if exists audit_cash_closings on cash_closings;
+create trigger audit_cash_closings after insert or update or delete on cash_closings for each row execute function audit_trg();
+drop trigger if exists audit_branch_menu on branch_menu;
+create trigger audit_branch_menu after insert or update or delete on branch_menu for each row execute function audit_trg();
+
+-- ========== 9) بيانات تجريبية: قائمة الفرع التجريبي بوجباته (للتجربة فقط) ==========
+insert into branch_menu (branch_id, recipe_id, price, sort_order)
+select b.id, r.id, r.selling_price, row_number() over (order by r.code)
+  from branches b, recipes r
+ where b.code = 'DEMO1' and r.is_active and r.is_demo
+on conflict (branch_id, recipe_id) do nothing;
