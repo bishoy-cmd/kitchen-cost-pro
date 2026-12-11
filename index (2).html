@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0f766e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kitchen Cost">
+<title>Kitchen Cost Pro</title>
+<script>(function(){try{var m=localStorage.getItem('theme')||'auto';var d=m==='dark'||(m==='auto'&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';}catch(e){}})();</script>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--pri:#0f766e;--pri2:#115e59;--prt:#0f766e;--bg:#f1f5f9;--card:#fff;--tx:#0f172a;--mu:#64748b;--bd:#e2e8f0;--bad:#dc2626;--ok:#16a34a;
+ --c2:#f1f5f9;--c3:#f8fafc;--inp:#fff;--btng:#e2e8f0;--side:#0b3b38;--sel:#f0fdfa;--ovl:rgba(0,0,0,.45);
+ --okb:#dcfce7;--okt:#166534;--bb:#fee2e2;--bt:#991b1b;--wb:#fef3c7;--wt:#92400e;--ib:#dbeafe;--it:#1e40af;--wb2:#fffbeb;--wbd:#fde68a;color-scheme:light}
+:root[data-theme=dark]{--pri:#0d9488;--pri2:#0f766e;--prt:#2dd4bf;--bg:#0b1220;--card:#162033;--tx:#e5eaf2;--mu:#94a3b8;--bd:#2a3a52;--bad:#f87171;--ok:#4ade80;
+ --c2:#1f2d45;--c3:#111b2e;--inp:#0f1a2c;--btng:#26354d;--side:#08111f;--sel:#0f2a2c;--ovl:rgba(0,0,0,.65);
+ --okb:#14532d;--okt:#bbf7d0;--bb:#7f1d1d;--bt:#fecaca;--wb:#78350f;--wt:#fde68a;--ib:#1e3a8a;--it:#bfdbfe;--wb2:#2b2310;--wbd:#78350f;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;font-family:Cairo,system-ui,sans-serif;background:var(--bg);color:var(--tx);font-size:15px}
+button,input,select,textarea{font:inherit}
+.shell{display:flex;min-height:100vh}
+.side{width:230px;background:var(--side);color:#fff;padding:12px;flex-shrink:0}
+.side h2{font-size:18px;margin:6px 8px 14px}
+.nav{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border:0;background:none;color:#cbd5e1;border-radius:10px;cursor:pointer;text-align:start}
+.nav.on,.nav:hover{background:rgba(255,255,255,.12);color:#fff}
+.main{flex:1;min-width:0}
+.top{display:flex;align-items:center;gap:8px;padding:10px 16px;background:var(--card);border-bottom:1px solid var(--bd);position:sticky;top:0;z-index:5}
+.top .sp{flex:1}
+#menuBtn{display:none}
+.content{padding:16px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+.stat b{display:block;font-size:26px;color:var(--prt)}
+.stat span{color:var(--mu)}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
+.bar h1{font-size:20px;margin:0;flex:1}
+.btn{background:var(--pri);color:#fff;border:0;border-radius:10px;padding:8px 14px;cursor:pointer}
+.btn:hover{background:var(--pri2)}
+.btn.g{background:var(--btng);color:var(--tx)}
+.btn.s{padding:4px 10px;font-size:13px}
+input,select,textarea{border:1px solid var(--bd);border-radius:10px;padding:8px 10px;width:100%;background:var(--inp);color:var(--tx)}
+input[type=checkbox]{width:auto}
+.tw{overflow:auto}
+table{width:100%;border-collapse:collapse;min-width:560px}
+th,td{padding:9px 10px;border-bottom:1px solid var(--bd);text-align:start;white-space:nowrap}
+th{color:var(--mu);font-weight:600;font-size:13px}
+.tag{padding:2px 8px;border-radius:999px;font-size:12px;background:var(--okb);color:var(--okt)}
+.tag.off{background:var(--bb);color:var(--bt)}
+.ov{position:fixed;inset:0;background:var(--ovl);display:flex;align-items:center;justify-content:center;padding:12px;z-index:20}
+.md{background:var(--card);color:var(--tx);border-radius:16px;padding:18px;width:100%;max-width:560px;max-height:90vh;overflow:auto}
+.fl{margin-bottom:10px}.fl label{display:block;margin-bottom:4px;color:var(--mu);font-size:13px}
+.toast{position:fixed;bottom:16px;inset-inline:16px;max-width:420px;margin-inline:auto;background:#0f172a;color:#fff;padding:12px 16px;border-radius:12px;z-index:30}
+.toast.err{background:var(--bad)}
+.auth{max-width:380px;margin:8vh auto;padding:0 16px}
+pre{white-space:pre-wrap;word-break:break-word;background:var(--c3);padding:8px;border-radius:8px;font-size:12px;direction:ltr;text-align:left}
+@media(max-width:800px){
+ .side{position:fixed;inset-block:0;inset-inline-start:0;z-index:15;transform:translateX(100%);transition:.2s}
+ [dir=ltr] .side{transform:translateX(-100%)}
+ .side.open{transform:none!important}
+ #menuBtn{display:inline-block}
+}
+.th{width:36px;height:36px;object-fit:cover;border-radius:8px;vertical-align:middle}
+.em{font-size:24px;vertical-align:middle}
+.embig{font-size:58px}
+.rimgbig{width:100%;height:100%;object-fit:cover}
+.rgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.rcard{cursor:pointer}.rcard:hover{border-color:var(--pri)}
+.rimg{height:110px;border-radius:10px;background:var(--c2);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.kv{display:flex;justify-content:space-between;gap:8px;margin-top:6px;font-size:14px}.kv span{color:var(--mu)}
+.tag.demo{background:var(--wb);color:var(--wt)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.tabs button{border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:999px;padding:6px 14px;cursor:pointer}
+.tabs button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.pg{margin:8px 0;padding:8px 10px;border:1px solid var(--bd);border-radius:10px}.pgt{font-weight:700;margin-bottom:4px;color:var(--prt)}
+.pk{display:inline-block;margin:3px 12px 3px 0;margin-inline:0 14px;cursor:pointer}.pk.chg{color:var(--wt);background:var(--wb);border-radius:6px;padding:0 6px}
+table.mx{min-width:760px}table.mx td.gh{background:var(--c2);font-weight:700;color:var(--prt)}
+.exb{display:inline-flex;gap:6px}small.mu{display:block;color:var(--mu);font-size:12px;margin-bottom:2px}details summary{margin:6px 0}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="recipes.js"></script>
+<script src="inventory.js"></script>
+<script src="sales.js"></script>
+<script src="xlsx.js"></script>
+<script src="admin.js"></script>
+<script src="ops.js"></script>
+<script src="dish.js"></script>
+<script src="app.js"></script>
+<script>if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}</script>
+</body>
+</html>
