@@ -139,7 +139,7 @@ function recipeList(ctx){
   $('#content').innerHTML = `<div class="bar"><h1>${t('recipes')}</h1>
     <input id="q" placeholder="${t('search')}" style="max-width:220px">
     <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="arch" ${showArchivedRecipes?'checked':''}> ${t('show_archived')}</label>
-    ${can ? `<button class="btn" id="add">+ ${t('add_recipe')}</button>` : ''}</div>
+    ${can ? `<button class="btn" id="add">+ ${lang==='ar'?'طبق جديد':'New dish'}</button>` : ''}</div>
     <p style="color:var(--mu);margin-top:0">${t('note_demo')}</p><div class="rgrid" id="rg"></div>`;
   const draw = () => {
     const q = $('#q').value.trim().toLowerCase();
@@ -158,7 +158,7 @@ function recipeList(ctx){
   };
   $('#q').oninput = draw; draw();
   $('#arch').onchange = e => { showArchivedRecipes = e.target.checked; draw(); };
-  if (can) $('#add').onclick = () => form(RECIPE_MODULE, 'recipes', null, () => pageRecipes());
+  if (can) $('#add').onclick = () => dishWizard();
 }
 
 function recipeDetails(rec, ctx){
@@ -187,7 +187,8 @@ function recipeDetails(rec, ctx){
       ${ctx.items.filter(i => i.is_active && !usedIds.has(i.id)).map(i => `<option value="${i.id}">${esc((i.emoji||'')+' '+nm(i))}</option>`).join('')}</select>
     <input id="aq" type="number" step="any" min="0" placeholder="${t('qty')}" style="max-width:110px">
     <select id="au" style="max-width:140px">${unitOpts(null)}</select>
-    <button class="btn" id="aadd">+ ${t('add_ingredient')}</button></div>` : '';
+    <button class="btn" id="aadd">+ ${t('add_ingredient')}</button>
+    <button class="btn g" id="anew">🧂 ${lang==='ar'?'خامة جديدة':'New ingredient'}</button></div>` : '';
 
   const stat = (l, v) => `<div class="card stat"><b style="font-size:20px">${v}</b><span>${l}</span></div>`;
   $('#content').innerHTML = `
@@ -267,6 +268,7 @@ function recipeDetails(rec, ctx){
   document.querySelectorAll('[data-u]').forEach(e => e.onchange = () => run(sb.from('recipe_ingredients').update({unit_id:e.value}).eq('id', e.dataset.u)));
   document.querySelectorAll('[data-del]').forEach(e => e.onclick = () => confirm(t('confirm_archive')) && run(sb.from('recipe_ingredients').delete().eq('id', e.dataset.del)));
   $('#ai').onchange = e => { const it = ctx.itemsById[e.target.value]; if (it) $('#au').value = it.base_unit_id; };
+  $('#anew').onclick = () => quickIngredient(rec, myLines.length + 1);
   $('#aadd').onclick = () => {
     const item_id = $('#ai').value, qty = Number($('#aq').value), unit_id = $('#au').value;
     if (!item_id || !(qty > 0)) return toast(t('choose_item') + ' / ' + t('qty'), true);

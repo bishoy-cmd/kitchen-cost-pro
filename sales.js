@@ -36,7 +36,7 @@ ar:{
  wa_note:'الزرار بيفتح واتساب والرسالة جاهزة وإنت بتضغط إرسال. الإرسال التلقائي بدون ضغط يحتاج خدمة واتساب بيزنس المدفوعة.',
  wa_ops_title:'عمليات', wa_trunc:'... والباقي في التطبيق',
  ty_sale:'بيع', ty_sale_return:'مرتجع بيع',
- err_s_stock:'المخزون لا يكفي', err_s_meal:'الوجبة غير متاحة في قائمة هذا الفرع', err_s_noing:'الوصفة بلا مكونات — راجعها قبل البيع',
+ err_s_combo:'الكومبو غير متاح', err_s_stock:'المخزون لا يكفي', err_s_meal:'الوجبة غير متاحة في قائمة هذا الفرع', err_s_noing:'الوصفة بلا مكونات — راجعها قبل البيع',
  err_s_unit:'الوصفة فيها وحدة غير مناسبة — راجعها قبل البيع', err_s_cash:'المبلغ المستلم أقل من المطلوب', err_s_disc:'ليس لديك صلاحية الخصم',
  err_s_discreason:'سبب الخصم مطلوب', err_s_discbig:'الخصم أكبر من الإجمالي', err_s_window:'انتهت مهلة المرتجع (24 ساعة) — اطلب من مدير الفرع',
  err_s_retmore:'لا يمكن إرجاع أكتر من المباع', err_s_pay:'طريقة الدفع غير صحيحة', err_s_qty:'الكمية غير صحيحة', err_s_nowh:'الفرع بلا مخزن',
@@ -81,7 +81,7 @@ en:{
  wa_note:'The button opens WhatsApp with the message ready; you press send. Fully automatic sending needs the paid WhatsApp Business API.',
  wa_ops_title:'Operations', wa_trunc:'... more in the app',
  ty_sale:'Sale', ty_sale_return:'Sale return',
- err_s_stock:'Not enough stock', err_s_meal:'This meal is not on this branch menu', err_s_noing:'Recipe has no ingredients — fix it before selling',
+ err_s_combo:'Combo is not available', err_s_stock:'Not enough stock', err_s_meal:'This meal is not on this branch menu', err_s_noing:'Recipe has no ingredients — fix it before selling',
  err_s_unit:'Recipe has an invalid unit — fix it before selling', err_s_cash:'Cash received is less than the amount due', err_s_disc:'You are not allowed to give discounts',
  err_s_discreason:'Discount reason is required', err_s_discbig:'Discount is larger than the total', err_s_window:'Return window (24h) has passed — ask the branch manager',
  err_s_retmore:'Cannot return more than sold', err_s_pay:'Invalid payment method', err_s_qty:'Invalid quantity', err_s_nowh:'Branch has no warehouse',
@@ -97,8 +97,10 @@ Object.assign(II18N.en, {ty_sale:SI18N.en.ty_sale, ty_sale_return:SI18N.en.ty_sa
 /* ---------- أدوات مساعدة ---------- */
 const SALE_COLS = 'id,sale_no,branch_id,subtotal,discount,discount_reason,total,credit_applied,paid,payment_method,cash_received,exchange_return_id,cashier_name,created_at';
 const RET_COLS = 'id,return_no,sale_id,sale_no,branch_id,refund_amount,credit_used,cash_out,method,reason,restock,exchange_sale_id,user_name,created_at';
-const LINE_COLS = 'id,sale_id,recipe_id,name_ar,name_en,qty,returned_qty,unit_price,line_net';
-const SERR = [['Not enough stock of','err_s_stock'],['Meal is not available','err_s_meal'],['has no ingredients','err_s_noing'],
+const LINE_COLS = 'id,sale_id,recipe_id,name_ar,name_en,qty,returned_qty,unit_price,line_net,combo_id,combo_name';
+const lnLabel = l => (l.combo_name ? '🎁 ' + l.combo_name + ' · ' : '') + mname(l);
+const linesOf = o => Object.entries(o).map(([id, qty]) => id.startsWith('c:') ? {combo_id: id.slice(2), qty} : {recipe_id: id, qty});
+const SERR = [['Not enough stock of','err_s_stock'],['Combo is not available','err_s_combo'],['Meal is not available','err_s_meal'],['has no ingredients','err_s_noing'],
   ['invalid unit conversion','err_s_unit'],['Cash received is less','err_s_cash'],['Not allowed to give discounts','err_s_disc'],
   ['discount reason','err_s_discreason'],['Discount is larger','err_s_discbig'],['Return window','err_s_window'],
   ['Cannot return more','err_s_retmore'],['Invalid payment','err_s_pay'],['Invalid quantity','err_s_qty'],
@@ -137,27 +139,27 @@ const ST = document.createElement('style');
 ST.textContent = `
 .pos{display:grid;grid-template-columns:1fr 360px;gap:14px;align-items:start}
 .pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px}
-.pm{background:#fff;border:1px solid var(--bd);border-radius:14px;padding:8px;cursor:pointer;text-align:center;font-size:14px;position:relative}
-.pm:hover{border-color:var(--pri)} .pm.out{opacity:.45;cursor:not-allowed}
-.pm .pimg{height:78px;border-radius:10px;background:#f1f5f9;display:flex;align-items:center;justify-content:center;overflow:hidden;margin-bottom:6px}
-.pm .pimg img{width:100%;height:100%;object-fit:cover} .pm .pn{font-weight:600;min-height:38px} .pm b{color:var(--pri)}
-.pm .bd{position:absolute;top:6px;inset-inline-start:6px;font-size:11px;background:#dcfce7;color:#166534;border-radius:999px;padding:1px 7px}
-.pm .bd.w{background:#fef3c7;color:#92400e} .pm .bd.z{background:#fee2e2;color:#991b1b}
+.pm{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:8px;cursor:pointer;text-align:center;font-size:14px;position:relative}
+.pm:hover{border-color:var(--prt)} .pm.out{opacity:.45;cursor:not-allowed}
+.pm .pimg{height:78px;border-radius:10px;background:var(--c2);display:flex;align-items:center;justify-content:center;overflow:hidden;margin-bottom:6px}
+.pm .pimg img{width:100%;height:100%;object-fit:cover} .pm .pn{font-weight:600;min-height:38px} .pm b{color:var(--prt)}
+.pm .bd{position:absolute;top:6px;inset-inline-start:6px;font-size:11px;background:var(--okb);color:var(--okt);border-radius:999px;padding:1px 7px}
+.pm .bd.w{background:var(--wb);color:var(--wt)} .pm .bd.z{background:var(--bb);color:var(--bt)}
 .cartp{position:sticky;top:64px}
 .cl{display:flex;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid var(--bd)}
 .cl .nm{flex:1;min-width:0} .cl .q{display:flex;align-items:center;gap:4px}
-.cl .q button{width:28px;height:28px;border-radius:8px;border:1px solid var(--bd);background:#fff;cursor:pointer}
-.big{font-size:22px;font-weight:700;color:var(--pri)}
+.cl .q button{width:28px;height:28px;border-radius:8px;border:1px solid var(--bd);background:var(--card);cursor:pointer}
+.big{font-size:22px;font-weight:700;color:var(--prt)}
 .row2{display:flex;justify-content:space-between;gap:8px;margin:6px 0}
 .pay{display:flex;gap:8px;margin:8px 0}.pay label{flex:1;border:1px solid var(--bd);border-radius:10px;padding:8px;text-align:center;cursor:pointer}
-.pay input{display:none}.pay input:checked+span{font-weight:700;color:var(--pri)} .pay label:has(input:checked){border-color:var(--pri);background:#f0fdfa}
+.pay input{display:none}.pay input:checked+span{font-weight:700;color:var(--prt)} .pay label:has(input:checked){border-color:var(--prt);background:var(--sel)}
 .rc{font-family:Cairo,system-ui,sans-serif;max-width:340px;margin:auto}.rc h3{text-align:center;margin:4px 0}
 .rc .ln{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px dashed var(--bd)}
-.warnbox{background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:8px 10px;font-size:13px;color:#92400e;margin:8px 0}
+.warnbox{background:var(--wb2);border:1px solid var(--wbd);border-radius:10px;padding:8px 10px;font-size:13px;color:var(--wt);margin:8px 0}
 .stat.sm b{font-size:20px}
-.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.chip{border:1px solid var(--bd);background:#fff;border-radius:999px;padding:5px 12px;cursor:pointer;font-size:13px}.chip.on{background:var(--pri);color:#fff;border-color:var(--pri)}
-.quick{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.quick button{flex:1;min-width:56px;padding:7px 4px;border:1px solid var(--bd);background:#f8fafc;border-radius:8px;cursor:pointer;font-weight:600}.quick button:hover{border-color:var(--pri)}
-.tag.red{background:#fee2e2;color:#991b1b}.tag.org{background:#fef3c7;color:#92400e}.tag.blue{background:#dbeafe;color:#1e40af}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.chip{border:1px solid var(--bd);background:var(--card);border-radius:999px;padding:5px 12px;cursor:pointer;font-size:13px}.chip.on{background:var(--pri);color:#fff;border-color:var(--prt)}
+.quick{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.quick button{flex:1;min-width:56px;padding:7px 4px;border:1px solid var(--bd);background:var(--c3);border-radius:8px;cursor:pointer;font-weight:600}.quick button:hover{border-color:var(--prt)}
+.tag.red{background:var(--bb);color:var(--bt)}.tag.org{background:var(--wb);color:var(--wt)}.tag.blue{background:var(--ib);color:var(--it)}
 @media(max-width:900px){.pos{grid-template-columns:1fr}.cartp{position:static}}
 @media print{body *{visibility:hidden}#rcpt,#rcpt *{visibility:visible}#rcpt{position:absolute;inset:0 auto auto 0;width:80mm}.ov{background:none}}
 `;
@@ -186,7 +188,7 @@ function waModal(text, withPhone = true){
 const payLbl = m => t(m === 'credit' ? 'credit' : m);
 function receiptText(s, lines){
   const L = [`🧾 ${t('app_name')}`, `${brName(s.branch_id)} · ${t('sale_no')}: ${s.sale_no}`, df(s.created_at), ''];
-  lines.forEach(l => L.push(`• ${mname(l)} × ${l.qty} = ${money(l.line_net)}`));
+  lines.forEach(l => L.push(`• ${lnLabel(l)} × ${l.qty} = ${money(l.line_net)}`));
   L.push('');
   if (num(s.discount) > 0) L.push(`${t('discount')}: -${money(s.discount)}`);
   L.push(`${t('total')}: ${money(s.total)}`);
@@ -207,6 +209,8 @@ async function pagePOS(){
   const {data, error} = await sb.rpc('pos_menu', {p_branch: posBranch});
   if (error) return $('#content').innerHTML = `<div class="card">${esc(sErr(error.message))}</div>`;
   posMenu = data || [];
+  const cbr = await sb.rpc('pos_combos', {p_branch: posBranch});
+  if (!cbr.error) posMenu = (cbr.data || []).map(c => ({recipe_id: 'c:' + c.combo_id, code: c.code, name_ar: c.name_ar, name_en: c.name_en, emoji: c.emoji || '🎁', image_url: null, price: c.price, capacity: c.capacity, category: L('🎁 كومبو', '🎁 Combos'), isCombo: true})).concat(posMenu);
   const d0 = new Date(); d0.setHours(0,0,0,0);
   const {data: td} = await sb.from('sales').select('total,created_at').eq('branch_id', posBranch).gte('created_at', d0.toISOString());
   const tally = td || [];
@@ -297,7 +301,7 @@ function drawCart(){
   $('#cGo').onclick = () => checkout(total, disc);
 }
 async function checkout(total, disc){
-  const lines = Object.entries(cart).map(([recipe_id, qty]) => ({recipe_id, qty}));
+  const lines = linesOf(cart);
   if (!lines.length) return;
   if (disc > 0 && !posReason.trim()) return toast(t('err_s_discreason'), true);
   if (posMethod === 'cash' && posCash !== '' && num(posCash) < total) return toast(t('err_s_cash'), true);
@@ -323,7 +327,7 @@ async function showReceipt(saleId, cashGiven){
   const o = openModal(`<div class="rc" id="rcpt"><h3>${t('app_name')}</h3><div style="text-align:center;color:var(--mu)">${esc(brName(s.branch_id))}</div>
     <div class="ln"><span>${t('sale_no')}</span><b>${esc(s.sale_no)}</b></div><div class="ln"><span>${t('time')}</span><span>${df(s.created_at)}</span></div>
     <div class="ln"><span>${t('cashier')}</span><span>${esc(s.cashier_name)}</span></div>
-    ${(ls || []).map(l => `<div class="ln"><span>${esc(mname(l))} × ${l.qty}</span><span>${money(l.line_net)}</span></div>`).join('')}
+    ${(ls || []).map(l => `<div class="ln"><span>${esc(lnLabel(l))} × ${l.qty}</span><span>${money(l.line_net)}</span></div>`).join('')}
     ${num(s.discount) > 0 ? `<div class="ln"><span>${t('discount')}</span><span>-${money(s.discount)}</span></div>` : ''}
     ${num(s.credit_applied) > 0 ? `<div class="ln"><span>${t('credit')}</span><span>-${money(s.credit_applied)}</span></div>` : ''}
     <div class="ln"><b>${t('total')}</b><b class="big">${money(s.total)}</b></div>
@@ -412,7 +416,7 @@ async function openReturn(preSaleId){
       box.innerHTML = `<h3>${esc(s.sale_no)} · ${df(s.created_at)}</h3>
         <div class="tabs"><button data-md="return" class="${mode==='return'?'on':''}">${t('mode_return')}</button><button data-md="exchange" class="${mode==='exchange'?'on':''}">${t('mode_exchange')}</button></div>
         <div class="tw"><table><thead><tr><th>${t('meal')}</th><th>${t('sold_qty')}</th><th>${t('already_ret')}</th><th>${t('return_qty')}</th></tr></thead><tbody>
-        ${(ls || []).map(l => { const mx = l.qty - l.returned_qty; return `<tr><td>${esc(mname(l))}</td><td>${l.qty}</td><td>${l.returned_qty}</td>
+        ${(ls || []).map(l => { const mx = l.qty - l.returned_qty; return `<tr><td>${esc(lnLabel(l))}</td><td>${l.qty}</td><td>${l.returned_qty}</td>
           <td>${mx > 0 ? `<input type="number" min="0" max="${mx}" step="1" data-l="${l.id}" value="${sel[l.id] || 0}" style="width:80px">` : '—'}</td></tr>`; }).join('')}</tbody></table></div>
         <div class="fl" style="margin-top:8px"><label>${t('return_reason')}</label><input id="rr" value="${esc(reason)}"></div>
         <label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="rs" ${restock?'checked':''}> ${t('restock_chk')}</label>
@@ -452,7 +456,7 @@ async function openReturn(preSaleId){
         box.querySelector('#wx').onclick = () => waModal(`↩️ ${t('return_done')}\n${t('sale_no')}: ${s.sale_no}\n${t('give_back')}: ${money(ref)}\n${t('reason')}: ${reason.trim()}`);
         return;
       }
-      const nl = Object.entries(nw).map(([recipe_id, qty]) => ({recipe_id, qty}));
+      const nl = linesOf(nw);
       if (!nl.length) { btn.disabled = false; return toast(t('pick_new'), true); }
       const diff = r2(r2(newTotal()) - r2(refundOf()));
       if (diff > 0 && method === 'cash' && cashIn !== '' && num(cashIn) < diff) { btn.disabled = false; return toast(t('err_s_cash'), true); }
@@ -525,7 +529,7 @@ async function tabReport(){
   $('#rep').innerHTML = `<div class="grid">${st(nf(d.sales_count), t('r_count'))}${st(money(d.gross), t('r_gross'))}${st(money(d.discounts), t('r_disc'))}${st(money(d.sales_total), t('r_sales'))}
     ${st(money(d.refunds) + ' (' + d.returns_count + ')', t('r_refunds'))}${st(money(net), t('r_net'))}${st(money(cash), t('r_cash'))}${st(money(card), t('r_card'))}
     ${showProfit ? st(money(d.cogs), t('r_cogs')) + st(money(net - num(d.cogs)), t('r_profit')) : ''}</div>
-    <div class="bar"><button class="btn g" id="rwa">💬 ${t('whatsapp')}</button><button class="btn g" id="rcsv">⬇️ ${t('export_csv')}</button><button class="btn g" id="rpr">🖨️ ${t('print')}</button></div>
+    <div class="bar"><button class="btn g" id="rwa">💬 ${t('whatsapp')}</button>${exportBtns('rpx')}<button class="btn g" id="rpr">🖨️ ${t('print')}</button></div>
     <div class="card tw"><h3 style="margin-top:0">${t('by_meal')}</h3><table><thead><tr><th>${t('meal')}</th><th>${t('qty_sold')}</th><th>${t('qty_ret')}</th><th>${t('revenue')}</th></tr></thead><tbody>
       ${(d.by_meal || []).map(m => `<tr><td>${esc(mname(m))}</td><td>${nq(m.qty)}</td><td>${nq(m.returned)}</td><td>${money(m.revenue)}</td></tr>`).join('') || `<tr><td colspan="4">${t('no_data')}</td></tr>`}</tbody></table></div>
     <div class="card tw" style="margin-top:12px"><h3 style="margin-top:0">${t('by_cashier')}</h3><table><thead><tr><th>${t('cashier')}</th><th>${t('r_count')}</th><th>${t('r_sales')}</th></tr></thead><tbody>
@@ -536,17 +540,13 @@ async function tabReport(){
       ${(d.by_branch || []).map(c => `<tr><td>${esc(mname(c))}</td><td>${c.sales_count}</td><td>${money(c.sales_total)}</td><td>${money(c.refunds)}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
   $('#rwa').onclick = () => waModal(text, false);
   $('#rpr').onclick = () => window.print();
-  $('#rcsv').onclick = () => {
-    const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
-    const rows = [[t('meal'), t('qty_sold'), t('qty_ret'), t('revenue')]].concat((d.by_meal || []).map(m => [mname(m), m.qty, m.returned, m.revenue]));
-    const blob = new Blob(['﻿' + rows.map(r => r.map(q).join(',')).join('\n')], {type:'text/csv;charset=utf-8'});
-    const a2 = document.createElement('a'); a2.href = URL.createObjectURL(blob); a2.download = 'sales-report.csv'; a2.click();
-  };
+  bindExport('rpx', () => ({name: 'sales-report', title: t('tab_report') + ' — ' + label, head: [t('meal'), t('qty_sold'), t('qty_ret'), t('revenue')],
+    rows: (d.by_meal || []).map(m => [mname(m), Number(m.qty), Number(m.returned), Number(m.revenue)])}));
 }
 
 async function tabOps(){
   $('#tabc').innerHTML = periodBar() + `<div class="bar"><select id="fy" style="max-width:170px"><option value="">${t('all_types')}</option><option value="sale" ${opsType==='sale'?'selected':''}>${t('sale')}</option><option value="return" ${opsType==='return'?'selected':''}>${t('returned')}</option></select>
-    <button class="btn g" id="owa">💬 ${t('whatsapp')}</button></div><div class="card tw" id="ol"></div>`;
+    <button class="btn g" id="owa">💬 ${t('whatsapp')}</button>${exportBtns('opx')}</div><div class="card tw" id="ol"></div>`;
   bindPeriod(tabOps); $('#fy').onchange = e => { opsType = e.target.value; tabOps(); };
   const [a, b] = rangeOf(repRange, repFrom, repTo);
   let q1 = sb.from('sales').select(SALE_COLS).gte('created_at', a).lt('created_at', b).order('created_at', {ascending:false}).limit(300);
@@ -562,11 +562,12 @@ async function tabOps(){
     ${ops.map((o, i) => `<tr><td><span class="tag ${o.k === 's' ? '' : 'org'}">${kind(o)}</span></td><td>${esc(o.no)}</td><td>${df(o.at)}</td><td>${esc(brName(o.br))}</td><td>${esc(o.by)}</td>
       <td>${money(o.amt)}</td><td>${payLbl(o.m)}</td><td><button class="btn s g" data-o="${i}">${t('view')}</button></td></tr>`).join('') || `<tr><td colspan="8">${t('no_data')}</td></tr>`}</tbody></table>`;
   const line = o => `${o.k === 's' ? '🟢' : '🟠'} ${kind(o)} ${o.no} · ${tmOnly(o.at)} · ${brName(o.br)} · ${money(Math.abs(o.amt))} · ${payLbl(o.m)}${o.why ? ' · ' + o.why : ''}`;
+  bindExport('opx', () => ({name: 'operations', title: t('tab_ops'), head: [t('type'), '#', t('time'), t('branch'), t('by'), t('amount'), t('pay_method')], rows: ops.map(o => [kind(o), o.no, df(o.at), brName(o.br), o.by || '', Number(o.amt), payLbl(o.m)])}));
   $('#owa').onclick = () => waModal(`📋 ${t('tab_ops')} — ${repBranch ? brName(repBranch) : t('all_branches')} · ${t(repRange)}\n\n` + ops.slice(0, 40).map(line).join('\n'), false);
   document.querySelectorAll('[data-o]').forEach(b => b.onclick = async () => {
     const o = ops[b.dataset.o];
     if (o.k === 's') { const {data: ls} = await sb.from('sale_lines').select(LINE_COLS).eq('sale_id', o.row.id);
-      const m = openModal(`<div class="rc"><h3>${esc(o.no)}</h3>${(ls || []).map(l => `<div class="ln"><span>${esc(mname(l))} × ${l.qty}${l.returned_qty ? ` (${t('returned')} ${l.returned_qty})` : ''}</span><span>${money(l.line_net)}</span></div>`).join('')}
+      const m = openModal(`<div class="rc"><h3>${esc(o.no)}</h3>${(ls || []).map(l => `<div class="ln"><span>${esc(lnLabel(l))} × ${l.qty}${l.returned_qty ? ` (${t('returned')} ${l.returned_qty})` : ''}</span><span>${money(l.line_net)}</span></div>`).join('')}
         ${num(o.row.discount) > 0 ? `<div class="ln"><span>${t('discount')}</span><span>-${money(o.row.discount)}</span></div>${o.row.discount_reason ? `<div style="color:var(--mu)">${esc(o.row.discount_reason)}</div>` : ''}` : ''}
         <div class="ln"><b>${t('total')}</b><b>${money(o.row.total)}</b></div></div>
         <div class="bar" style="margin-top:10px"><button class="btn g" id="mw">💬 ${t('whatsapp')}</button><button class="btn g" id="mx">${t('close')}</button></div>`);

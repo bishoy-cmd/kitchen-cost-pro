@@ -13,7 +13,7 @@ ar:{app_name:'كيتشن كوست برو',email:'اسم المستخدم (حرو
  language:'اللغة',default_language:'اللغة الافتراضية للتطبيق',my_language:'لغتي المفضلة',currency:'العملة',saved:'تم الحفظ',no_data:'لا توجد بيانات',
  total_branches:'عدد الفروع',total_items:'عدد المكونات',total_suppliers:'عدد الموردين',recent_activity:'آخر النشاطات',confirm_archive:'تأكيد تغيير الحالة؟',
  role_owner:'المالك',role_accounting_manager:'مدير الحسابات',role_operations_manager:'مدير العمليات',role_branch_manager:'مدير فرع',role_storekeeper:'أمين مخزن',role_chef:'شيف / مدير إنتاج',role_employee:'موظف',
- check_email:'تم إنشاء الحساب. افحص بريدك لتأكيده ثم سجّل الدخول.',coming:'المراحل القادمة: الإنتاج، التحويلات بين الفروع، المصروفات، الكومبو، التصدير Excel/PDF.'},
+ check_email:'تم إنشاء الحساب. افحص بريدك لتأكيده ثم سجّل الدخول.',coming:'',transfers:'التحويلات',production:'الإنتاج',expenses:'المصروفات',combos:'الكومبو',theme:'المظهر',theme_light:'فاتح',theme_dark:'غامق',theme_auto:'تلقائي (حسب الجهاز)',inactive_acc:'حسابك غير مفعّل. كلّم المالك.'},
 en:{app_name:'Kitchen Cost Pro',email:'Username (letters or numbers)',password:'Code (6+ characters)',full_name:'Full name',login:'Sign in',signup:'Sign up',logout:'Sign out',
  dashboard:'Dashboard',ingredients:'Ingredients',categories:'Categories',suppliers:'Suppliers',branches:'Branches',users:'Users & Permissions',audit:'Audit Log',settings:'Settings',
  add:'Add',edit:'Edit',save:'Save',cancel:'Cancel',search:'Search...',archive:'Archive',restore:'Restore',actions:'Actions',
@@ -25,12 +25,10 @@ en:{app_name:'Kitchen Cost Pro',email:'Username (letters or numbers)',password:'
  language:'Language',default_language:'Application default language',my_language:'My preferred language',currency:'Currency',saved:'Saved',no_data:'No data',
  total_branches:'Branches',total_items:'Ingredients',total_suppliers:'Suppliers',recent_activity:'Recent activity',confirm_archive:'Confirm status change?',
  role_owner:'Owner',role_accounting_manager:'Accounting Manager',role_operations_manager:'Operations Manager',role_branch_manager:'Branch Manager',role_storekeeper:'Storekeeper',role_chef:'Chef / Production Manager',role_employee:'Employee',
- check_email:'Account created. Check your email to confirm, then sign in.',coming:'Coming next: production, branch transfers, expenses, combos, Excel/PDF export.'}
+ check_email:'Account created. Check your email to confirm, then sign in.',coming:'',transfers:'Transfers',production:'Production',expenses:'Expenses',combos:'Combos',theme:'Appearance',theme_light:'Light',theme_dark:'Dark',theme_auto:'Auto (device)',inactive_acc:'Your account is not active. Contact the owner.'}
 };
 Object.assign(I18N.ar, RI18N.ar, II18N.ar, SI18N.ar); Object.assign(I18N.en, RI18N.en, II18N.en, SI18N.en);
 const ROLES=['owner','accounting_manager','operations_manager','branch_manager','storekeeper','chef','employee','cashier'];
-// واجهة مخصّصة لكل دور: الكاشير يرى البيع فقط، ومدير الفرع يرى المبيعات والمخزون والاستلام فقط
-const ROLE_NAV = {cashier:['pos','sales'], branch_manager:['sales','pos','inventory','purchases']};
 
 let lang = localStorage.getItem('lang') || 'ar';
 let me = null, perms = new Set(), page = 'dashboard';
@@ -60,6 +58,19 @@ async function setLang(l){
   if (me) { await sb.rpc('set_my_lang', {l}); me.lang = l; render(); } else renderAuth();
 }
 
+/* ---------- المظهر (فاتح / غامق / تلقائي) ---------- */
+const themeMode = () => { try { return localStorage.getItem('theme') || 'auto'; } catch (e) { return 'auto'; } };
+function applyTheme(){
+  const m = themeMode(); const dark = m === 'dark' || (m === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  const tc = document.querySelector('meta[name=theme-color]'); if (tc) tc.content = dark ? '#08111f' : '#0f766e';
+}
+function setTheme(m){ try { localStorage.setItem('theme', m); } catch (e) {} applyTheme(); paintThemeBtn(); }
+const paintThemeBtn = () => { const b = $('#thBtn'); if (b) b.textContent = {light:'☀️', dark:'🌙', auto:'🌓'}[themeMode()]; };
+function cycleTheme(){ setTheme({light:'dark', dark:'auto', auto:'light'}[themeMode()]); }
+if (window.matchMedia) { const mq = matchMedia('(prefers-color-scheme: dark)'); if (mq.addEventListener) mq.addEventListener('change', () => { if (themeMode() === 'auto') applyTheme(); }); }
+applyTheme();
+
 /* ---------- الدخول ---------- */
 function langBtn(){ return `<button class="btn g s" onclick="setLang('${lang==='ar'?'en':'ar'}')">${lang==='ar'?'English':'العربية'}</button>`; }
 
@@ -74,10 +85,10 @@ function renderAuth(){
   applyLang();
   $('#app').innerHTML = `<div class="auth"><div class="card">
     <div class="bar"><h1>${t('app_name')}</h1>${langBtn()}</div>
-    <div class="fl"><label>${t('full_name')}</label><input id="a_name"></div>
+    ${CONFIG.ALLOW_SIGNUP === false ? '' : `<div class="fl"><label>${t('full_name')}</label><input id="a_name"></div>`}
     <div class="fl"><label>${t('email')}</label><input id="a_email" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" dir="ltr"></div>
     <div class="fl"><label>${t('password')}</label><input id="a_pass" type="password" autocomplete="current-password"></div>
-    <div class="bar"><button class="btn" id="a_in">${t('login')}</button><button class="btn g" id="a_up">${t('signup')}</button></div>
+    <div class="bar"><button class="btn" id="a_in">${t('login')}</button>${CONFIG.ALLOW_SIGNUP === false ? '' : `<button class="btn g" id="a_up">${t('signup')}</button>`}</div>
   </div></div>`;
   $('#a_in').onclick = async () => {
     if (!okUser()) return;
@@ -85,7 +96,7 @@ function renderAuth(){
     if (error) return toast(error.message, true);
     boot();
   };
-  $('#a_up').onclick = async () => {
+  if ($('#a_up')) $('#a_up').onclick = async () => {
     if (!okUser()) return;
     const {data,error} = await sb.auth.signUp({email:toEmail(), password:$('#a_pass').value, options:{data:{full_name:$('#a_name').value.trim()}}});
     if (error) return toast(error.message, true);
@@ -107,22 +118,24 @@ async function boot(){
   if (!session) return renderAuth();
   const {data:p,error} = await sb.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
   if (error || !p) { toast(error ? error.message : 'Profile not found', true); await sb.auth.signOut(); return renderAuth(); }
-  if (!p.is_active) { await sb.auth.signOut(); toast('Account disabled', true); return renderAuth(); }
+  if (!p.is_active) { await sb.auth.signOut(); renderAuth(); toast(t('inactive_acc'), true); return; }
   me = p; lang = p.lang || lang; localStorage.setItem('lang', lang); applyLang();
-  const {data:rp} = await sb.from('role_permissions').select('permission').eq('role', p.role);
-  perms = new Set((rp || []).map(x => x.permission));
+  const mp = await sb.rpc('my_perms');
+  if (!mp.error && Array.isArray(mp.data)) perms = new Set(mp.data);
+  else { const {data:rp} = await sb.from('role_permissions').select('permission').eq('role', p.role); perms = new Set((rp || []).map(x => x.permission)); }
   await loadRefs();
   render();
 }
 
 /* ---------- الهيكل ---------- */
 const NAV = [
-  {k:'dashboard',i:'▦'},{k:'pos',i:'🛒',perm:'sales.pos'},{k:'sales',i:'💰'},{k:'menu',i:'📋',perm:'sales.menu'},{k:'items',l:'ingredients',i:'🧂'},{k:'categories',i:'🏷️'},{k:'suppliers',i:'🚚'},{k:'recipes',i:'🍲'},{k:'inventory',i:'📦'},{k:'purchases',i:'🧾'},
-  {k:'branches',i:'🏬'},{k:'users',i:'👥',owner:true},{k:'audit',i:'📜',perm:'audit.view'},{k:'settings',i:'⚙️'}
+  {k:'dashboard',i:'▦',perm:'page.dashboard'},{k:'pos',i:'🛒',perm:'sales.pos'},{k:'sales',i:'💰',perm:'page.sales'},{k:'menu',i:'📋',perm:'sales.menu'},{k:'combos',i:'🎁',perm:'page.combos'},
+  {k:'items',l:'ingredients',i:'🧂',perm:'page.items'},{k:'categories',i:'🏷️',perm:'page.categories'},{k:'suppliers',i:'🚚',perm:'page.suppliers'},{k:'recipes',i:'🍲',perm:'page.recipes'},
+  {k:'inventory',i:'📦',perm:'page.inventory'},{k:'purchases',i:'🧾',perm:'page.purchases'},{k:'transfers',i:'🔁',perm:'page.transfers'},{k:'production',i:'👨‍🍳',perm:'page.production'},{k:'expenses',i:'💸',perm:'page.expenses'},
+  {k:'branches',i:'🏬',perm:'page.branches'},{k:'users',i:'👥',owner:true},{k:'audit',i:'📜',perm:'audit.view'},{k:'settings',i:'⚙️'}
 ];
 function render(){
-  let items = NAV.filter(n => (!n.owner || me.role==='owner') && has(n.perm));
-  if (ROLE_NAV[me.role]) { items = ROLE_NAV[me.role].map(k => items.find(n => n.k === k)).filter(Boolean); }
+  const items = NAV.filter(n => (!n.owner || me.role==='owner') && has(n.perm));
   if (!items.some(n => n.k === page)) page = items[0].k;
   $('#app').innerHTML = `<div class="shell">
     <aside class="side" id="side"><h2>${t('app_name')}</h2>
@@ -130,17 +143,18 @@ function render(){
     </aside>
     <div class="main">
       <div class="top"><button class="btn g s" id="menuBtn">☰</button><span class="sp"></span>
-        <span>${esc(me.full_name)} · ${t('role_'+me.role)}</span>${langBtn()}<button class="btn g s" id="out">${t('logout')}</button></div>
+        <span>${esc(me.full_name)} · ${t('role_'+me.role)}</span><button class="btn g s" id="thBtn" title="${t('theme')}"></button>${langBtn()}<button class="btn g s" id="out">${t('logout')}</button></div>
       <div class="content" id="content"></div>
     </div></div>`;
   document.querySelectorAll('.nav').forEach(b => b.onclick = () => { page = b.dataset.p; recipeView = null; poView = null; render(); });
   $('#menuBtn').onclick = () => $('#side').classList.toggle('open');
+  paintThemeBtn(); $('#thBtn').onclick = cycleTheme;
   $('#out').onclick = async () => { await sb.auth.signOut(); me = null; renderAuth(); };
   route();
 }
 function route(){
   if (MODULES[page]) return renderCrud(page);
-  ({dashboard:pageDashboard, pos:pagePOS, sales:pageSales, menu:pageMenu, recipes:pageRecipes, inventory:pageInventory, purchases:pagePurchases, users:pageUsers, audit:pageAudit, settings:pageSettings}[page] || pageDashboard)();
+  ({dashboard:pageDashboard, pos:pagePOS, sales:pageSales, menu:pageMenu, recipes:pageRecipes, inventory:pageInventory, purchases:pagePurchases, transfers:pageTransfers, production:pageProduction, expenses:pageExpenses, combos:pageCombos, users:pageUsers, audit:pageAudit, settings:pageSettings}[page] || pageDashboard)();
 }
 
 /* ---------- وحدات CRUD العامة ---------- */
@@ -180,7 +194,7 @@ async function renderCrud(key){
   if (error) return $('#content').innerHTML = `<div class="card">${esc(error.message)}</div>`;
   const rows = data || [];
   $('#content').innerHTML = `<div class="bar"><h1>${t(m.title)}</h1><input id="q" placeholder="${t('search')}" style="max-width:220px">
-    ${can ? `<button class="btn" id="add">+ ${t('add')}</button>` : ''}</div>
+    ${exportBtns('crx')}${can ? `<button class="btn" id="add">+ ${t('add')}</button>` : ''}</div>
     <div class="card tw"><table><thead><tr>${m.cols.map(c => `<th>${t(c)}</th>`).join('')}${can?`<th>${t('actions')}</th>`:''}</tr></thead><tbody id="tb"></tbody></table></div>`;
   const draw = () => {
     const q = $('#q').value.trim().toLowerCase();
@@ -198,6 +212,10 @@ async function renderCrud(key){
     });
   };
   $('#q').oninput = draw; draw();
+  bindExport('crx', () => { const cols = m.cols.filter(c => c !== 'thumb'); const q = $('#q').value.trim().toLowerCase(); const list = rows.filter(r => !q || JSON.stringify(r).toLowerCase().includes(q));
+    const plain = (r, c) => { if (c === 'name') return nm(r); if (c === 'usable_cost') return Math.round((Number(r.last_price)||0) / ((Number(r.yield_pct)||100)/100) * 100) / 100; if (REFTABLE[c]) return refLabel(REFTABLE[c], r[c]); const f = m.fields.find(x => x.k === c) || {};
+      if (f.type === 'check') return r[c] ? '✓' : '✗'; if (f.type === 'number' || c === 'yield_pct') return r[c] === null ? '' : Number(r[c]); return r[c] ?? ''; };
+    return {name: key, title: t(m.title), head: cols.map(c => t(c)), rows: list.map(r => cols.map(c => plain(r, c)))}; });
   if (can) $('#add').onclick = () => form(m, key, null);
 }
 function fieldHtml(f, v){
@@ -249,26 +267,7 @@ async function pageDashboard(){
     <div class="grid"><div class="card stat"><b>${nf(b)}</b><span>${t('total_branches')}</span></div>
     <div class="card stat"><b>${nf(i)}</b><span>${t('total_items')}</span></div>
     <div class="card stat"><b>${nf(s)}</b><span>${t('total_suppliers')}</span></div>
-    <div class="card stat"><b>${nf(rc)}</b><span>${t('total_recipes')}</span></div></div>${salesTiles}${invTiles}${act}
-    <p style="color:var(--mu)">${t('coming')}</p>`;
-}
-async function pageUsers(){
-  const [{data:ps},{data:ub}] = await Promise.all([sb.from('profiles').select('*').order('created_at'), sb.from('user_branches').select('*')]);
-  $('#content').innerHTML = `<div class="bar"><h1>${t('users')}</h1></div><div class="card tw"><table><thead><tr>
-    <th>${t('full_name')}</th><th>${t('role')}</th><th>${t('is_active')}</th><th>${t('branches_assigned')}</th></tr></thead><tbody>
-    ${(ps||[]).map(p => `<tr><td>${esc(p.full_name)}</td>
-      <td><select data-r="${p.id}" ${p.id===me.id?'disabled':''}>${ROLES.map(r => `<option value="${r}" ${p.role===r?'selected':''}>${t('role_'+r)}</option>`).join('')}</select></td>
-      <td><input type="checkbox" data-s="${p.id}" ${p.is_active?'checked':''} ${p.id===me.id?'disabled':''}></td>
-      <td>${REF.branches.map(b => `<label style="margin-inline-end:10px"><input type="checkbox" data-b="${p.id}|${b.id}" ${(ub||[]).some(x => x.user_id===p.id && x.branch_id===b.id)?'checked':''}> ${esc(nm(b))}</label>`).join('')}</td></tr>`).join('')}
-    </tbody></table></div>`;
-  const done = ({error}) => error ? toast(error.message, true) : toast(t('saved'));
-  document.querySelectorAll('[data-r]').forEach(e => e.onchange = async () => done(await sb.from('profiles').update({role:e.value}).eq('id', e.dataset.r)));
-  document.querySelectorAll('[data-s]').forEach(e => e.onchange = async () => done(await sb.from('profiles').update({is_active:e.checked}).eq('id', e.dataset.s)));
-  document.querySelectorAll('[data-b]').forEach(e => e.onchange = async () => {
-    const [u,b] = e.dataset.b.split('|');
-    done(e.checked ? await sb.from('user_branches').insert({user_id:u, branch_id:b})
-                   : await sb.from('user_branches').delete().eq('user_id',u).eq('branch_id',b));
-  });
+    <div class="card stat"><b>${nf(rc)}</b><span>${t('total_recipes')}</span></div></div>${salesTiles}${invTiles}${act}`;
 }
 async function pageAudit(){
   const {data,error} = await sb.from('audit_logs').select('*').order('created_at',{ascending:false}).limit(200);
@@ -291,9 +290,11 @@ async function pageSettings(){
   const canSet = has('settings.manage');
   $('#content').innerHTML = `<div class="bar"><h1>${t('settings')}</h1></div><div class="card" style="max-width:480px">
     <div class="fl"><label>${t('my_language')}</label><select id="ml"><option value="ar">العربية</option><option value="en">English</option></select></div>
+    <div class="fl"><label>${t('theme')}</label><select id="thm"><option value="light">${t('theme_light')}</option><option value="dark">${t('theme_dark')}</option><option value="auto">${t('theme_auto')}</option></select></div>
     <div class="fl"><label>${t('default_language')}</label><select id="dl" ${canSet?'':'disabled'}><option value="ar">العربية</option><option value="en">English</option></select></div>
     <div class="fl"><label>${t('currency')}</label><input value="${esc(cur ? cur.value : 'EGP')}" disabled></div></div>`;
   $('#ml').value = lang; $('#ml').onchange = e => setLang(e.target.value);
+  $('#thm').value = themeMode(); $('#thm').onchange = e => setTheme(e.target.value);
   $('#dl').value = dl ? dl.value : 'ar';
   $('#dl').onchange = async e => {
     const {error} = await sb.from('app_settings').update({value:e.target.value}).eq('key','default_language');
