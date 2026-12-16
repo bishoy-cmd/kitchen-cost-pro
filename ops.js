@@ -46,6 +46,7 @@ const statusTag = (s, map) => `<span class="tag ${map[s][1]}">${map[s][0]}</span
 let trWh = '';
 const TRS = () => ({sent: [L('في الطريق', 'In transit'), 'demo'], received: [L('تم الاستلام', 'Received'), ''], cancelled: [L('ملغي', 'Cancelled'), 'off']});
 async function pageTransfers(){
+  await loadSafety();
   const [tr, items] = await Promise.all([sb.from('stock_transfers').select('*').order('sent_at', {ascending: false}).limit(150), loadItemsLite()]);
   if (tr.error) return $('#content').innerHTML = `<div class="card">${esc(tr.error.message)}</div>`;
   const rows = tr.data || [];
@@ -101,6 +102,7 @@ async function trForm(items){
     <div class="fl"><label>${L('إلى مخزن', 'To warehouse')}</label><select id="tT"></select></div>
     <div id="tRows"></div><div class="bar"><button class="btn g s" id="tAdd">+ ${L('صنف', 'Item')}</button></div>
     <div class="fl"><label>${t('notes')}</label><input id="tN"></div>
+    ${safetyMini(FSAFE || FS_DEF, 'transfer')}
     <div class="bar"><button class="btn" id="tS">${L('إرسال التحويل', 'Send transfer')}</button><button class="btn g" id="tX">${t('cancel')}</button></div>`);
   const drawTo = () => { const f = o.querySelector('#tF').value; o.querySelector('#tT').innerHTML = tg.filter(x => x.warehouse_id !== f).map(x => `<option value="${x.warehouse_id}">${esc(lang === 'ar' ? x.branch_ar : (x.branch_en || x.branch_ar))} / ${esc(lang === 'ar' ? x.name_ar : (x.name_en || x.name_ar))}</option>`).join(''); };
   const loadStock = async () => { trWh = o.querySelector('#tF').value; const {data} = await sb.from('inventory_lots').select('item_id,qty_remaining').eq('warehouse_id', trWh).gt('qty_remaining', 0);
@@ -135,6 +137,7 @@ async function trForm(items){
 let prBranch = '', prDate = lcl(new Date()), prTab = 'day'; const prPer = {k: 'week', from: '', to: ''};
 const PRS = () => ({planned: [L('مخطط', 'Planned'), 'demo'], done: [L('تم', 'Done'), ''], cancelled: [L('ملغي', 'Cancelled'), 'off']});
 async function pageProduction(){
+  await loadSafety();
   const brs = myBrs(); if (!brs.length) return $('#content').innerHTML = `<div class="card">${t('no_branch')}</div>`;
   if (!brs.some(b => b.id === prBranch)) prBranch = brs[0].id;
   $('#content').innerHTML = `<div class="bar"><h1>👨‍🍳 ${L('الإنتاج', 'Production')}</h1>
@@ -167,6 +170,7 @@ async function prDay(){
       const o = openModal(`<h3>✅ ${esc(bt.batch_no)} — ${esc(iNm(rb[bt.recipe_id]))}</h3><div class="fl"><label>${L('المنتج فعلًا', 'Produced')}</label><input id="cP" type="number" min="0" step="1" value="${bt.planned_qty}"></div>
         <div class="fl"><label>${L('منهم هالك', 'Of which wasted')}</label><input id="cW" type="number" min="0" step="1" value="0"></div>
         <div class="fl" id="cRw" style="display:none"><label>${L('سبب الهالك *', 'Waste reason *')}</label><input id="cR"></div>
+        ${safetyMini(FSAFE || FS_DEF, 'production')}
         <div class="bar"><button class="btn" id="cS">${t('save')}</button><button class="btn g" id="cX">${t('cancel')}</button></div>`);
       o.querySelector('#cW').oninput = e => o.querySelector('#cRw').style.display = Number(e.target.value) > 0 ? '' : 'none';
       o.querySelector('#cX').onclick = () => o.remove();

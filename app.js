@@ -13,7 +13,7 @@ ar:{app_name:'كيتشن كوست برو',email:'اسم المستخدم (حرو
  language:'اللغة',default_language:'اللغة الافتراضية للتطبيق',my_language:'لغتي المفضلة',currency:'العملة',saved:'تم الحفظ',no_data:'لا توجد بيانات',
  total_branches:'عدد الفروع',total_items:'عدد المكونات',total_suppliers:'عدد الموردين',recent_activity:'آخر النشاطات',confirm_archive:'تأكيد تغيير الحالة؟',
  role_owner:'المالك',role_accounting_manager:'مدير الحسابات',role_operations_manager:'مدير العمليات',role_branch_manager:'مدير فرع',role_storekeeper:'أمين مخزن',role_chef:'شيف / مدير إنتاج',role_employee:'موظف',
- check_email:'تم إنشاء الحساب. افحص بريدك لتأكيده ثم سجّل الدخول.',coming:'',transfers:'التحويلات',production:'الإنتاج',expenses:'المصروفات',combos:'الكومبو',theme:'المظهر',theme_light:'فاتح',theme_dark:'غامق',theme_auto:'تلقائي (حسب الجهاز)',inactive_acc:'حسابك غير مفعّل. كلّم المالك.'},
+ check_email:'تم إنشاء الحساب. افحص بريدك لتأكيده ثم سجّل الدخول.',coming:'',transfers:'التحويلات',production:'الإنتاج',expenses:'المصروفات',overhead:'تكاليف التشغيل',waste:'الفاقد والهدر',combos:'الكومبو',theme:'المظهر',theme_light:'فاتح',theme_dark:'غامق',theme_auto:'تلقائي (حسب الجهاز)',inactive_acc:'حسابك غير مفعّل. كلّم المالك.'},
 en:{app_name:'Kitchen Cost Pro',email:'Username (letters or numbers)',password:'Code (6+ characters)',full_name:'Full name',login:'Sign in',signup:'Sign up',logout:'Sign out',
  dashboard:'Dashboard',ingredients:'Ingredients',categories:'Categories',suppliers:'Suppliers',branches:'Branches',users:'Users & Permissions',audit:'Audit Log',settings:'Settings',
  add:'Add',edit:'Edit',save:'Save',cancel:'Cancel',search:'Search...',archive:'Archive',restore:'Restore',actions:'Actions',
@@ -25,7 +25,7 @@ en:{app_name:'Kitchen Cost Pro',email:'Username (letters or numbers)',password:'
  language:'Language',default_language:'Application default language',my_language:'My preferred language',currency:'Currency',saved:'Saved',no_data:'No data',
  total_branches:'Branches',total_items:'Ingredients',total_suppliers:'Suppliers',recent_activity:'Recent activity',confirm_archive:'Confirm status change?',
  role_owner:'Owner',role_accounting_manager:'Accounting Manager',role_operations_manager:'Operations Manager',role_branch_manager:'Branch Manager',role_storekeeper:'Storekeeper',role_chef:'Chef / Production Manager',role_employee:'Employee',
- check_email:'Account created. Check your email to confirm, then sign in.',coming:'',transfers:'Transfers',production:'Production',expenses:'Expenses',combos:'Combos',theme:'Appearance',theme_light:'Light',theme_dark:'Dark',theme_auto:'Auto (device)',inactive_acc:'Your account is not active. Contact the owner.'}
+ check_email:'Account created. Check your email to confirm, then sign in.',coming:'',transfers:'Transfers',production:'Production',expenses:'Expenses',overhead:'Operating costs',waste:'Waste & loss',combos:'Combos',theme:'Appearance',theme_light:'Light',theme_dark:'Dark',theme_auto:'Auto (device)',inactive_acc:'Your account is not active. Contact the owner.'}
 };
 Object.assign(I18N.ar, RI18N.ar, II18N.ar, SI18N.ar); Object.assign(I18N.en, RI18N.en, II18N.en, SI18N.en);
 const ROLES=['owner','accounting_manager','operations_manager','branch_manager','storekeeper','chef','employee','cashier'];
@@ -124,6 +124,7 @@ async function boot(){
   if (!mp.error && Array.isArray(mp.data)) perms = new Set(mp.data);
   else { const {data:rp} = await sb.from('role_permissions').select('permission').eq('role', p.role); perms = new Set((rp || []).map(x => x.permission)); }
   await loadRefs();
+  await loadOvh();
   render();
 }
 
@@ -131,7 +132,7 @@ async function boot(){
 const NAV = [
   {k:'dashboard',i:'▦',perm:'page.dashboard'},{k:'pos',i:'🛒',perm:'sales.pos'},{k:'sales',i:'💰',perm:'page.sales'},{k:'menu',i:'📋',perm:'sales.menu'},{k:'combos',i:'🎁',perm:'page.combos'},
   {k:'items',l:'ingredients',i:'🧂',perm:'page.items'},{k:'categories',i:'🏷️',perm:'page.categories'},{k:'suppliers',i:'🚚',perm:'page.suppliers'},{k:'recipes',i:'🍲',perm:'page.recipes'},
-  {k:'inventory',i:'📦',perm:'page.inventory'},{k:'purchases',i:'🧾',perm:'page.purchases'},{k:'transfers',i:'🔁',perm:'page.transfers'},{k:'production',i:'👨‍🍳',perm:'page.production'},{k:'expenses',i:'💸',perm:'page.expenses'},
+  {k:'inventory',i:'📦',perm:'page.inventory'},{k:'purchases',i:'🧾',perm:'page.purchases'},{k:'transfers',i:'🔁',perm:'page.transfers'},{k:'production',i:'👨‍🍳',perm:'page.production'},{k:'expenses',i:'💸',perm:'page.expenses'},{k:'overhead',i:'🏢',perm:'page.overhead'},{k:'waste',i:'🗑️',perm:'page.waste'},
   {k:'branches',i:'🏬',perm:'page.branches'},{k:'users',i:'👥',owner:true},{k:'audit',i:'📜',perm:'audit.view'},{k:'settings',i:'⚙️'}
 ];
 function render(){
@@ -154,7 +155,7 @@ function render(){
 }
 function route(){
   if (MODULES[page]) return renderCrud(page);
-  ({dashboard:pageDashboard, pos:pagePOS, sales:pageSales, menu:pageMenu, recipes:pageRecipes, inventory:pageInventory, purchases:pagePurchases, transfers:pageTransfers, production:pageProduction, expenses:pageExpenses, combos:pageCombos, users:pageUsers, audit:pageAudit, settings:pageSettings}[page] || pageDashboard)();
+  ({dashboard:pageDashboard, pos:pagePOS, sales:pageSales, menu:pageMenu, recipes:pageRecipes, inventory:pageInventory, purchases:pagePurchases, transfers:pageTransfers, production:pageProduction, expenses:pageExpenses, overhead:pageOverhead, waste:pageWaste, combos:pageCombos, users:pageUsers, audit:pageAudit, settings:pageSettings}[page] || pageDashboard)();
 }
 
 /* ---------- وحدات CRUD العامة ---------- */

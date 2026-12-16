@@ -64,6 +64,7 @@ const RECIPE_MODULE = {table:'recipes', fields:[
   {k:'selling_price',type:'number',def:0},{k:'instructions',type:'area'},{k:'notes',type:'area'}
 ]};
 
+let OVH = null;           // نصيب تكاليف التشغيل المركزي (من overhead_rate)
 let recipeView = null;      // رقم الوصفة المفتوحة
 let showArchivedRecipes = false;
 
@@ -81,12 +82,14 @@ function calcLine(ing, item, unitsById){
 function calcRecipe(rec, lines, itemsById, unitsById){
   const rows = lines.map(l => ({line:l, item:itemsById[l.item_id], ...calcLine(l, itemsById[l.item_id], unitsById)}));
   const ing = rows.reduce((s,r) => s + r.cost, 0);
-  const batch = ing + Number(rec.operating_cost||0) + Number(rec.packaging_cost||0) + Number(rec.other_cost||0);
   const servings = Number(rec.servings) || 1;
+  const central = !!(OVH && OVH.enabled);
+  const op = central ? (OVH.method === 'pct_food' ? ing * Number(OVH.pct || 0) / 100 : Number(OVH.per_serving || 0) * servings) : Number(rec.operating_cost||0);
+  const batch = ing + op + Number(rec.packaging_cost||0) + Number(rec.other_cost||0);
   const perServing = batch / servings, ingPerServing = ing / servings;
   const price = Number(rec.selling_price) || 0;
   rows.forEach(r => r.share = ing > 0 ? r.cost / ing * 100 : 0);
-  return {rows, ing, batch, servings, perServing, ingPerServing, price,
+  return {rows, ing, op, central, batch, servings, perServing, ingPerServing, price,
           profit: price - perServing,
           margin: price > 0 ? (price - perServing) / price * 100 : null,
           foodCostPct: price > 0 ? ingPerServing / price * 100 : null};
@@ -115,6 +118,7 @@ async function uploadImage(file){
 }
 
 async function pageRecipes(){
+  if (typeof loadSafety === 'function') await loadSafety();
   const [ri, rr, rl] = await Promise.all([
     sb.from('items').select('*'),
     sb.from('recipes').select('*').order('created_at', {ascending:false}),
@@ -210,7 +214,7 @@ function recipeDetails(rec, ctx){
 
     <div class="grid" style="margin-top:12px">
       ${stat(t('total_ing'), money(c.ing))}
-      ${stat(t('operating_cost'), money(rec.operating_cost))}
+      ${stat(c.central ? (lang==='ar'?'تكاليف التشغيل (مركزية)':'Operating (central)') : t('operating_cost'), money(c.op))}
       ${stat(t('packaging_cost'), money(rec.packaging_cost))}
       ${stat(t('other_cost'), money(rec.other_cost))}
       ${stat(t('total_cost'), money(c.batch))}
@@ -229,6 +233,7 @@ function recipeDetails(rec, ctx){
           <div style="margin-top:6px">${t('suggest_fc')}: <b id="tfr"></b></div>
           ${can ? `<button class="btn s g" id="tfa" style="margin-top:6px">${t('apply_price')}</button>` : ''}</div></div></div>
 
+    ${typeof safetyPanel === 'function' ? safetyPanel(FSAFE || FS_DEF, rec) : ''}
     ${rec.instructions ? `<div class="card" style="margin-top:12px"><h3 style="margin-top:0">${t('instructions')}</h3><div style="white-space:pre-wrap">${esc(rec.instructions)}</div></div>` : ''}
     <div class="card" style="margin-top:12px;color:var(--mu);font-size:13px"><b>${t('formulas')}</b>
       <div>${t('f1')}</div><div>${t('f2')}</div><div>${t('f3')}</div><div>${t('f4')}</div>
