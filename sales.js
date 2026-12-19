@@ -12,12 +12,12 @@ ar:{
  receipt:'إيصال', print:'طباعة', whatsapp:'واتساب', new_sale:'بيع جديد', sale_no:'رقم الفاتورة', cashier:'الكاشير', time:'الوقت',
  return_exchange:'مرتجع / استبدال', today_bills:'فواتير اليوم', pick_sale:'اختر الفاتورة', find_sale:'رقم الفاتورة (مثال S-000123)',
  find:'بحث', recent_sales:'آخر الفواتير', return_qty:'كمية المرتجع', sold_qty:'المباع', already_ret:'مرتجع سابقًا',
- return_reason:'سبب المرتجع (إلزامي)', restock_chk:'الوجبة لم تُحضَّر — رجّع مكوناتها للمخزن',
+ return_reason:'سبب المرتجع (اختار من القائمة)', restock_chk:'الوجبة لم تُحضَّر — رجّع مكوناتها للمخزن',
  restock_hint:'لو الوجبة اتحضّرت وهتترمي سيب الخانة فاضية: بتتسجل خسارة ولا يرجع شيء للمخزن.',
  refund_method:'طريقة رد المبلغ', mode_return:'مرتجع فقط', mode_exchange:'استبدال بوجبة أخرى',
  refund_value:'قيمة المرتجع', new_meals_value:'قيمة الوجبات الجديدة', customer_pays:'العميل يدفع', give_back:'رجّع للعميل', even:'بدون فرق',
  add_meal:'+ أضف وجبة بديلة', do_return:'تنفيذ المرتجع', do_exchange:'تنفيذ الاستبدال', return_done:'تم المرتجع', exchange_done:'تم الاستبدال',
- pick_lines:'حدد كمية مرتجعة واحدة على الأقل', pick_new:'اختر الوجبة البديلة', reason_needed:'اكتب سبب المرتجع',
+ pick_lines:'حدد كمية مرتجعة واحدة على الأقل', pick_new:'اختر الوجبة البديلة', reason_needed:'اختار سبب المرتجع (ولو «سبب آخر» اكتب ملاحظة)',
  back:'رجوع', close:'إغلاق', view:'عرض', returned:'مرتجع', exchange:'استبدال', sale:'بيع', type:'النوع', amount:'المبلغ', by:'بواسطة', branch:'الفرع',
  tab_overview:'نظرة الفروع', tab_report:'تقرير المبيعات', tab_ops:'كل العمليات', tab_stock:'المخزون والوجبات', tab_menu:'قائمة الفرع', tab_bills:'فواتير اليوم',
  today:'اليوم', yesterday:'أمس', week:'آخر 7 أيام', month:'هذا الشهر', custom:'فترة محددة', from:'من', to:'إلى', all_branches:'كل الفروع', all_types:'الكل',
@@ -57,12 +57,12 @@ en:{
  receipt:'Receipt', print:'Print', whatsapp:'WhatsApp', new_sale:'New sale', sale_no:'Invoice no.', cashier:'Cashier', time:'Time',
  return_exchange:'Return / Exchange', today_bills:"Today's invoices", pick_sale:'Pick the invoice', find_sale:'Invoice no. (e.g. S-000123)',
  find:'Find', recent_sales:'Recent invoices', return_qty:'Return qty', sold_qty:'Sold', already_ret:'Already returned',
- return_reason:'Return reason (required)', restock_chk:'Meal was not prepared — put its ingredients back in stock',
+ return_reason:'Return reason (choose from the list)', restock_chk:'Meal was not prepared — put its ingredients back in stock',
  restock_hint:'If the meal was prepared and will be thrown away, leave this unchecked: it is recorded as a loss and nothing returns to stock.',
  refund_method:'Refund method', mode_return:'Return only', mode_exchange:'Exchange for another meal',
  refund_value:'Return value', new_meals_value:'New meals value', customer_pays:'Customer pays', give_back:'Give back to customer', even:'No difference',
  add_meal:'+ Add replacement meal', do_return:'Process return', do_exchange:'Process exchange', return_done:'Return recorded', exchange_done:'Exchange recorded',
- pick_lines:'Select at least one quantity to return', pick_new:'Choose the replacement meal', reason_needed:'Enter the return reason',
+ pick_lines:'Select at least one quantity to return', pick_new:'Choose the replacement meal', reason_needed:'Choose a return reason (add a note for "Other")',
  back:'Back', close:'Close', view:'View', returned:'Return', exchange:'Exchange', sale:'Sale', type:'Type', amount:'Amount', by:'By', branch:'Branch',
  tab_overview:'Branches overview', tab_report:'Sales report', tab_ops:'All operations', tab_stock:'Stock & meals', tab_menu:'Branch menu', tab_bills:"Today's invoices",
  today:'Today', yesterday:'Yesterday', week:'Last 7 days', month:'This month', custom:'Custom', from:'From', to:'To', all_branches:'All branches', all_types:'All',
@@ -95,6 +95,8 @@ Object.assign(II18N.ar, {ty_sale:SI18N.ar.ty_sale, ty_sale_return:SI18N.ar.ty_sa
 Object.assign(II18N.en, {ty_sale:SI18N.en.ty_sale, ty_sale_return:SI18N.en.ty_sale_return});
 
 /* ---------- أدوات مساعدة ---------- */
+const RET_REASONS = [['changed_mind', 'العميل غيّر رأيه', 'Customer changed mind'], ['wrong_order', 'خطأ في تسجيل الطلب', 'Order entry mistake'], ['wrong_item', 'الوجبة غير المطلوبة', 'Wrong item served'], ['quality', 'شكوى من الجودة / الطعم', 'Quality / taste complaint'],
+  ['cold_late', 'الأكل برد أو اتأخر', 'Cold or late'], ['missing', 'ناقص صنف أو إضافة', 'Missing item / extra'], ['damaged', 'تالف / وقع', 'Damaged / dropped'], ['duplicate', 'فاتورة مكررة', 'Duplicate sale'], ['other', 'سبب آخر', 'Other']];
 const SALE_COLS = 'pay_ref,id,sale_no,branch_id,subtotal,discount,discount_reason,total,credit_applied,paid,payment_method,cash_received,exchange_return_id,cashier_name,created_at';
 const RET_COLS = 'id,return_no,sale_id,sale_no,branch_id,refund_amount,credit_used,cash_out,method,reason,restock,exchange_sale_id,user_name,created_at';
 const LINE_COLS = 'id,sale_id,recipe_id,name_ar,name_en,qty,returned_qty,unit_price,line_net,combo_id,combo_name';
@@ -410,7 +412,8 @@ async function openReturn(preSaleId){
   async function saleStep(saleId){
     const [{data: s}, {data: ls}] = await Promise.all([sb.from('sales').select(SALE_COLS).eq('id', saleId).maybeSingle(), sb.from('sale_lines').select(LINE_COLS).eq('sale_id', saleId)]);
     if (!s) return toast(t('err_s_notfound'), true);
-    const sel = {}; let mode = 'return'; const nw = {}; let method = isElec(s.payment_method) ? s.payment_method : 'cash'; let restock = false, reason = '', cashIn = '';
+    const sel = {}; let mode = 'return'; const nw = {}; let method = isElec(s.payment_method) ? s.payment_method : 'cash'; let restock = false, reason = '', cashIn = '', rch = '', rnote = '';
+    const setR = () => { const x = RET_REASONS.find(r => r[0] === rch); reason = !x ? '' : (x[0] === 'other' && !rnote.trim() ? '' : (lang === 'ar' ? x[1] : x[2]) + (rnote.trim() ? ' — ' + rnote.trim() : '')); };
     const menuNow = posMenu.length && posBranch === s.branch_id ? posMenu : ((await sb.rpc('pos_menu', {p_branch: s.branch_id})).data || []);
     const refundOf = () => (ls || []).reduce((sum, l) => { const q = sel[l.id] || 0; if (!q) return sum;
       return sum + r2(l.line_net * (l.returned_qty + q) / l.qty) - r2(l.line_net * l.returned_qty / l.qty); }, 0);
@@ -422,7 +425,8 @@ async function openReturn(preSaleId){
         <div class="tw"><table><thead><tr><th>${t('meal')}</th><th>${t('sold_qty')}</th><th>${t('already_ret')}</th><th>${t('return_qty')}</th></tr></thead><tbody>
         ${(ls || []).map(l => { const mx = l.qty - l.returned_qty; return `<tr><td>${esc(lnLabel(l))}</td><td>${l.qty}</td><td>${l.returned_qty}</td>
           <td>${mx > 0 ? `<input type="number" min="0" max="${mx}" step="1" data-l="${l.id}" value="${sel[l.id] || 0}" style="width:80px">` : '—'}</td></tr>`; }).join('')}</tbody></table></div>
-        <div class="fl" style="margin-top:8px"><label>${t('return_reason')}</label><input id="rr" value="${esc(reason)}"></div>
+        <div class="fl" style="margin-top:8px"><label>${t('return_reason')}</label><select id="rr"><option value="">— ${L('اختار السبب', 'Choose a reason')} —</option>${RET_REASONS.map(r => `<option value="${r[0]}" ${rch === r[0] ? 'selected' : ''}>${lang === 'ar' ? r[1] : r[2]}</option>`).join('')}</select></div>
+        <div class="fl"><label>${L('ملاحظات (اختياري' + (rch === 'other' ? ' — مطلوبة مع «أخرى»' : '') + ')', 'Notes (optional' + (rch === 'other' ? ' — required for "Other"' : '') + ')')}</label><input id="rn" value="${esc(rnote)}"></div>
         <label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="rs" ${restock?'checked':''}> ${t('restock_chk')}</label>
         <div class="warnbox">${t('restock_hint')}</div>
         ${mode === 'exchange' ? `<div class="fl"><label>${t('pick_new')}</label><select id="nsel"><option value="">—</option>${menuNow.filter(m => capOf(m) === null || capOf(m) > 0).map(m => `<option value="${m.recipe_id}">${esc(mname(m))} — ${money(m.price)}</option>`).join('')}</select></div>
@@ -435,7 +439,8 @@ async function openReturn(preSaleId){
         <div class="bar"><button class="btn" id="rgo">${mode === 'exchange' ? t('do_exchange') : t('do_return')}</button><button class="btn g" id="rbk">${t('back')}</button></div>`;
       box.querySelectorAll('[data-md]').forEach(b => b.onclick = () => { mode = b.dataset.md; draw(); });
       box.querySelectorAll('[data-l]').forEach(i => i.onchange = () => { const l = ls.find(x => x.id === i.dataset.l); sel[l.id] = Math.max(0, Math.min(l.qty - l.returned_qty, parseInt(i.value || '0', 10) || 0)); draw(); });
-      box.querySelector('#rr').oninput = e => { reason = e.target.value; };
+      box.querySelector('#rr').onchange = e => { rch = e.target.value; setR(); draw(); };
+      box.querySelector('#rn').oninput = e => { rnote = e.target.value; setR(); };
       box.querySelector('#rs').onchange = e => { restock = e.target.checked; };
       if (box.querySelector('#rm')) box.querySelector('#rm').onchange = e => { method = e.target.value; draw(); };
       if (box.querySelector('#rcash')) box.querySelector('#rcash').oninput = e => { cashIn = e.target.value; };

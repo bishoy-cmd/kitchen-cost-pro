@@ -2,8 +2,8 @@
    الشبكة أولًا دائمًا (عشان التحديثات تظهر فورًا ومفيش بيانات قديمة)،
    والنسخة المخزّنة بتُستخدم فقط لو النت قطع، عشان التطبيق يفتح بدل صفحة بيضاء.
    لا يخزّن أي طلبات لقاعدة البيانات (Supabase) ولا الصور المرفوعة. */
-const CACHE = 'kcp-shell-v4';
-const SHELL = ['./', './index.html', './app.js', './recipes.js', './inventory.js', './sales.js', './xlsx.js', './admin.js', './ops.js', './dish.js', './control.js', './fin.js', './fin2.js', './config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+const CACHE = 'kcp-shell-v5';
+const SHELL = ['./', './index.html', './app.js', './recipes.js', './inventory.js', './sales.js', './xlsx.js', './admin.js', './ops.js', './dish.js', './control.js', './fin.js', './fin2.js', './cater.js', './config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL).catch(() => {})).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
