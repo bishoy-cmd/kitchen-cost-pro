@@ -13,7 +13,7 @@ ar:{app_name:'كيتشن كوست برو',email:'اسم المستخدم (حرو
  language:'اللغة',default_language:'اللغة الافتراضية للتطبيق',my_language:'لغتي المفضلة',currency:'العملة',saved:'تم الحفظ',no_data:'لا توجد بيانات',
  total_branches:'عدد الفروع',total_items:'عدد المكونات',total_suppliers:'عدد الموردين',recent_activity:'آخر النشاطات',confirm_archive:'تأكيد تغيير الحالة؟',
  role_owner:'المالك',role_accounting_manager:'مدير الحسابات',role_operations_manager:'مدير العمليات',role_branch_manager:'مدير فرع',role_storekeeper:'أمين مخزن',role_chef:'شيف / مدير إنتاج',role_employee:'موظف',
- check_email:'تم إنشاء الحساب. افحص بريدك لتأكيده ثم سجّل الدخول.',coming:'',transfers:'التحويلات',production:'الإنتاج',expenses:'المصروفات',overhead:'تكاليف التشغيل',waste:'الفاقد والهدر',payables:'مستحقات الموردين',treasury:'الخزينة والبنك',finance:'المالية والضريبة',stocktake:'الجرد الفعلي',insights:'التحليل والرقابة',hr:'الموظفين والمرتبات',assets:'الأصول الثابتة',backup:'النسخ الاحتياطي',catering:'الكيترينج',combos:'الكومبو',theme:'المظهر',theme_light:'فاتح',theme_dark:'غامق',theme_auto:'تلقائي (حسب الجهاز)',inactive_acc:'حسابك غير مفعّل. كلّم المالك.'},
+ check_email:'تم إنشاء الحساب. افحص بريدك لتأكيده ثم سجّل الدخول.',coming:'',transfers:'التحويلات',production:'الإنتاج',expenses:'المصروفات',overhead:'تكاليف التشغيل',waste:'الفاقد والهدر',payables:'مستحقات الموردين',treasury:'الخزينة والبنك',finance:'المالية والضريبة',stocktake:'الجرد الفعلي',insights:'التحليل والرقابة',hr:'الموظفين والمرتبات',assets:'الأصول الثابتة',backup:'النسخ الاحتياطي',analytics:'التحليلات',catering:'الكيترينج',combos:'الكومبو',theme:'المظهر',theme_light:'فاتح',theme_dark:'غامق',theme_auto:'تلقائي (حسب الجهاز)',inactive_acc:'حسابك غير مفعّل. كلّم المالك.'},
 en:{app_name:'Kitchen Cost Pro',email:'Username (letters or numbers)',password:'Code (6+ characters)',full_name:'Full name',login:'Sign in',signup:'Sign up',logout:'Sign out',
  dashboard:'Dashboard',ingredients:'Ingredients',categories:'Categories',suppliers:'Suppliers',branches:'Branches',users:'Users & Permissions',audit:'Audit Log',settings:'Settings',
  add:'Add',edit:'Edit',save:'Save',cancel:'Cancel',search:'Search...',archive:'Archive',restore:'Restore',actions:'Actions',
@@ -25,7 +25,7 @@ en:{app_name:'Kitchen Cost Pro',email:'Username (letters or numbers)',password:'
  language:'Language',default_language:'Application default language',my_language:'My preferred language',currency:'Currency',saved:'Saved',no_data:'No data',
  total_branches:'Branches',total_items:'Ingredients',total_suppliers:'Suppliers',recent_activity:'Recent activity',confirm_archive:'Confirm status change?',
  role_owner:'Owner',role_accounting_manager:'Accounting Manager',role_operations_manager:'Operations Manager',role_branch_manager:'Branch Manager',role_storekeeper:'Storekeeper',role_chef:'Chef / Production Manager',role_employee:'Employee',
- check_email:'Account created. Check your email to confirm, then sign in.',coming:'',transfers:'Transfers',production:'Production',expenses:'Expenses',overhead:'Operating costs',waste:'Waste & loss',payables:'Supplier payables',treasury:'Treasury & bank',finance:'Finance & VAT',stocktake:'Stocktake',insights:'Insights & control',hr:'Staff & payroll',assets:'Fixed assets',backup:'Backup',catering:'Catering',combos:'Combos',theme:'Appearance',theme_light:'Light',theme_dark:'Dark',theme_auto:'Auto (device)',inactive_acc:'Your account is not active. Contact the owner.'}
+ check_email:'Account created. Check your email to confirm, then sign in.',coming:'',transfers:'Transfers',production:'Production',expenses:'Expenses',overhead:'Operating costs',waste:'Waste & loss',payables:'Supplier payables',treasury:'Treasury & bank',finance:'Finance & VAT',stocktake:'Stocktake',insights:'Insights & control',hr:'Staff & payroll',assets:'Fixed assets',backup:'Backup',analytics:'Analytics',catering:'Catering',combos:'Combos',theme:'Appearance',theme_light:'Light',theme_dark:'Dark',theme_auto:'Auto (device)',inactive_acc:'Your account is not active. Contact the owner.'}
 };
 Object.assign(I18N.ar, RI18N.ar, II18N.ar, SI18N.ar); Object.assign(I18N.en, RI18N.en, II18N.en, SI18N.en);
 const ROLES=['owner','accounting_manager','operations_manager','branch_manager','storekeeper','chef','employee','cashier'];
@@ -133,7 +133,7 @@ async function boot(){
 const NAV = [
   {k:'dashboard',i:'▦',perm:'page.dashboard'},{k:'pos',i:'🛒',perm:'sales.pos'},{k:'sales',i:'💰',perm:'page.sales'},{k:'menu',i:'📋',perm:'sales.menu'},{k:'combos',i:'🎁',perm:'page.combos'},
   {k:'items',l:'ingredients',i:'🧂',perm:'page.items'},{k:'categories',i:'🏷️',perm:'page.categories'},{k:'suppliers',i:'🚚',perm:'page.suppliers'},{k:'recipes',i:'🍲',perm:'page.recipes'},
-  {k:'inventory',i:'📦',perm:'page.inventory'},{k:'purchases',i:'🧾',perm:'page.purchases'},{k:'transfers',i:'🔁',perm:'page.transfers'},{k:'production',i:'👨‍🍳',perm:'page.production'},{k:'expenses',i:'💸',perm:'page.expenses'},{k:'overhead',i:'🏢',perm:'page.overhead'},{k:'waste',i:'🗑️',perm:'page.waste'},{k:'stocktake',i:'📋',perm:'page.stocktake'},{k:'insights',i:'🔎',perm:'page.insights'},{k:'payables',i:'🧾',perm:'page.payables'},{k:'treasury',i:'🏦',perm:'page.treasury'},{k:'finance',i:'📈',perm:'page.finance'},{k:'hr',i:'👥',perm:'page.hr'},{k:'assets',i:'🏗️',perm:'page.assets'},{k:'backup',i:'💾',perm:'page.backup'},{k:'catering',i:'🍽️',perm:'page.catering'},
+  {k:'inventory',i:'📦',perm:'page.inventory'},{k:'purchases',i:'🧾',perm:'page.purchases'},{k:'transfers',i:'🔁',perm:'page.transfers'},{k:'production',i:'👨‍🍳',perm:'page.production'},{k:'expenses',i:'💸',perm:'page.expenses'},{k:'overhead',i:'🏢',perm:'page.overhead'},{k:'waste',i:'🗑️',perm:'page.waste'},{k:'stocktake',i:'📋',perm:'page.stocktake'},{k:'insights',i:'🔎',perm:'page.insights'},{k:'payables',i:'🧾',perm:'page.payables'},{k:'treasury',i:'🏦',perm:'page.treasury'},{k:'finance',i:'📈',perm:'page.finance'},{k:'hr',i:'👥',perm:'page.hr'},{k:'assets',i:'🏗️',perm:'page.assets'},{k:'backup',i:'💾',perm:'page.backup'},{k:'catering',i:'🍽️',perm:'page.catering'},{k:'analytics',i:'📊',perm:'page.analytics'},
   {k:'branches',i:'🏬',perm:'page.branches'},{k:'users',i:'👥',owner:true},{k:'audit',i:'📜',perm:'audit.view'},{k:'settings',i:'⚙️'}
 ];
 function render(){
@@ -156,7 +156,7 @@ function render(){
 }
 function route(){
   if (MODULES[page]) return renderCrud(page);
-  ({dashboard:pageDashboard, pos:pagePOS, sales:pageSales, menu:pageMenu, recipes:pageRecipes, inventory:pageInventory, purchases:pagePurchases, transfers:pageTransfers, production:pageProduction, expenses:pageExpenses, overhead:pageOverhead, waste:pageWaste, stocktake:pageStocktake, insights:pageInsights, payables:pagePayables, treasury:pageTreasury, finance:pageFinance, hr:pageHR, assets:pageAssets, backup:pageBackup, catering:pageCatering, combos:pageCombos, users:pageUsers, audit:pageAudit, settings:pageSettings}[page] || pageDashboard)();
+  ({dashboard:pageDashboard, pos:pagePOS, sales:pageSales, menu:pageMenu, recipes:pageRecipes, inventory:pageInventory, purchases:pagePurchases, transfers:pageTransfers, production:pageProduction, expenses:pageExpenses, overhead:pageOverhead, waste:pageWaste, stocktake:pageStocktake, insights:pageInsights, payables:pagePayables, treasury:pageTreasury, finance:pageFinance, hr:pageHR, assets:pageAssets, backup:pageBackup, catering:pageCatering, analytics:pageAnalytics, combos:pageCombos, users:pageUsers, audit:pageAudit, settings:pageSettings}[page] || pageDashboard)();
 }
 
 /* ---------- وحدات CRUD العامة ---------- */
@@ -254,22 +254,54 @@ function form(m, key, rec, after){
 
 /* ---------- الصفحات الخاصة ---------- */
 async function count(tbl){ const {count:c} = await sb.from(tbl).select('*',{count:'exact',head:true}); return c || 0; }
+let dashPer = 'today';
 async function pageDashboard(){
+  clearInterval(window.__dashT);
+  const rich = has('page.analytics') && has('sales.report');
   const [b,i,s,rc] = await Promise.all([count('branches'), count('items'), count('suppliers'), count('recipes')]);
-  let act = '';
-  let invTiles = '', salesTiles = '';
+  let act = '', invTiles = '', salesTiles = '';
   try { invTiles = await invDashTiles(); } catch (e) {}
-  try { salesTiles = await salesDashTiles(); } catch (e) {}
+  if (!rich) { try { salesTiles = await salesDashTiles(); } catch (e) {} }
   if (has('audit.view')) {
     const {data} = await sb.from('audit_logs').select('*').order('created_at',{ascending:false}).limit(8);
     act = `<div class="card tw"><h3>${t('recent_activity')}</h3><table><tbody>${(data||[]).map(a =>
       `<tr><td>${df(a.created_at)}</td><td>${esc(a.user_name)}</td><td>${esc(a.action)}</td><td>${esc(a.table_name)}</td></tr>`).join('')}</tbody></table></div>`;
   }
-  $('#content').innerHTML = `<div class="bar"><h1>${t('dashboard')}</h1></div>
+  let live = '';
+  if (rich) {
+    const dd = n => { const x = new Date(); x.setDate(x.getDate() - n); return lcl(x); };
+    const now = new Date(), mDays = now.getDate();
+    const len = dashPer === 'today' ? 1 : dashPer === 'week' ? 7 : mDays;
+    const cur = {p_from: dd(len - 1), p_to: dd(0)}, prv = {p_from: dd(2 * len - 1), p_to: dd(len)};
+    const [rc1, rp1, ri1] = await Promise.all([sb.rpc('an_sales', cur), sb.rpc('an_sales', prv), sb.rpc('an_items', cur)]);
+    const c = rc1.data, p = rp1.data, it = (ri1.data || {}).items || [];
+    if (c) {
+      const k = c.kpi || {}, pk = (p && p.kpi) || {}, rt = c.returns || {};
+      const delta = (a, b2, inv) => { a = Number(a) || 0; b2 = Number(b2) || 0; if (!b2) return a ? `<small style="color:var(--ok)">▲ ${L('جديد', 'new')}</small>` : ''; const d = (a - b2) / b2 * 100, good = inv ? d <= 0 : d >= 0; return `<small style="color:var(${good ? '--ok' : '--bad'});font-weight:600">${d >= 0 ? '▲' : '▼'} ${Math.abs(d).toFixed(0)}%</small>`; };
+      const kt = (go, ic, lab, val, dl) => `<div class="card stat" ${go ? `data-go="${go}" style="cursor:pointer;transition:transform .12s" onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform=''"` : ''}><b style="font-size:20px">${val}</b><span>${ic} ${lab}</span>${dl || ''}</div>`;
+      const chips = [['today', L('اليوم', 'Today')], ['week', L('7 أيام', '7 days')], ['month', L('الشهر ده', 'This month')]].map(([k2, l]) => `<button class="btn s ${dashPer === k2 ? '' : 'g'}" data-dp="${k2}">${l}</button>`).join('');
+      const trend = dashPer === 'today' ? Array.from({length: 24}, (_, h) => ({l: h + ':00', v: Number(((c.by_hour || []).find(x => x.hour === h) || {}).total) || 0})).filter((x, h) => h <= now.getHours()) : (c.by_day || []).map(x => ({l: x.day, v: Number(x.total) || 0, x: x.invoices + ' ' + L('فاتورة', 'invoices')}));
+      const AP = m => ({cash: L('كاش', 'Cash'), card: L('فيزا', 'Card'), instapay: L('إنستا باي', 'InstaPay'), wallet: L('محفظة', 'Wallet'), fawry: L('فوري', 'Fawry'), credit: L('رصيد', 'Credit')}[m] || m);
+      const q = [['pos', 'sales.pos', '🛒', L('كاشير', 'POS')], ['purchases', 'page.purchases', '🧾', L('مشتريات', 'Purchases')], ['production', 'page.production', '👨‍🍳', L('إنتاج', 'Production')], ['expenses', 'page.expenses', '💸', L('مصروف', 'Expense')], ['catering', 'page.catering', '🍽️', L('كيترينج', 'Catering')], ['analytics', 'page.analytics', '📊', L('التحليلات', 'Analytics')]].filter(x => has(x[1]));
+      live = `<div class="card" style="margin-bottom:12px;display:flex;gap:10px;flex-wrap:wrap;align-items:center"><div style="flex:1;min-width:200px"><b style="font-size:16px">${L('أهلاً', 'Hi')} ${esc((me && (me.full_name || me.name)) || '')} 👋</b><div style="color:var(--mu);font-size:12.5px">${new Date().toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-GB', {weekday: 'long', day: 'numeric', month: 'long'})} · ${L('بيتحدّث تلقائيًا كل دقيقة', 'auto-refresh every minute')} · <span id="dashTs">${new Date().toLocaleTimeString(lang === 'ar' ? 'ar-EG' : 'en-GB', {hour: '2-digit', minute: '2-digit'})}</span></div></div>${chips}<button class="btn s g" id="dashR" title="${L('تحديث', 'Refresh')}">🔄</button></div>
+        <div class="grid">${kt('analytics', '💰', L('المبيعات', 'Sales'), money(k.total), delta(k.total, pk.total))}${kt('analytics', '🧾', L('الفواتير', 'Invoices'), nf(k.invoices), delta(k.invoices, pk.invoices))}${kt('analytics', '🎫', L('متوسط الفاتورة', 'Avg ticket'), money(k.avg_ticket), delta(k.avg_ticket, pk.avg_ticket))}
+        ${k.profit != null ? kt('finance', '📈', L('الربح الإجمالي', 'Gross profit'), money(k.profit), delta(k.profit, pk.profit)) : ''}${kt('sales', '↩️', L('المرتجعات', 'Returns'), nf(rt.count) + ' · ' + money(rt.amount), delta(rt.amount, ((p && p.returns) || {}).amount, true))}${kt('analytics', '🏷️', L('الخصومات', 'Discounts'), money(k.discount), delta(k.discount, pk.discount, true))}</div>
+        <div style="height:12px"></div>${anLine(dashPer === 'today' ? L('المبيعات خلال اليوم (بالساعة)', 'Sales today by hour') : L('اتجاه المبيعات', 'Sales trend'), trend)}
+        <div class="grid">${anDonut(L('طرق الدفع', 'Payment mix'), (c.by_method || []).map(x => ({l: AP(x.method), v: Number(x.total) || 0})))}${anHBars('🏆 ' + L('ترتيب الكاشير', 'Cashier ranking'), (c.by_cashier || []).map(x => ({l: x.name, v: Number(x.total) || 0})))}${anHBars('🍽️ ' + L('أكتر الأصناف مبيعًا', 'Top items'), it.slice().sort((x, y) => y.qty - x.qty).slice(0, 6).map(x => ({l: x.name, v: Number(x.qty) || 0})), {count: 1})}</div>
+        ${q.length ? `<div class="card" style="margin-bottom:12px"><b>⚡ ${L('اختصارات سريعة', 'Quick actions')}</b><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${q.map(x => `<button class="btn g" data-go="${x[0]}">${x[2]} ${x[3]}</button>`).join('')}</div></div>` : ''}`;
+    }
+  }
+  $('#content').innerHTML = `<div class="bar"><h1>${t('dashboard')}</h1></div>${live}${salesTiles}
+    ${invTiles ? `<h3 style="margin:14px 0 6px">${L('المخزون والتنبيهات', 'Stock & alerts')}</h3>` : ''}${invTiles}
     <div class="grid"><div class="card stat"><b>${nf(b)}</b><span>${t('total_branches')}</span></div>
     <div class="card stat"><b>${nf(i)}</b><span>${t('total_items')}</span></div>
     <div class="card stat"><b>${nf(s)}</b><span>${t('total_suppliers')}</span></div>
-    <div class="card stat"><b>${nf(rc)}</b><span>${t('total_recipes')}</span></div></div>${salesTiles}${invTiles}${act}`;
+    <div class="card stat"><b>${nf(rc)}</b><span>${t('total_recipes')}</span></div></div>${act}`;
+  document.querySelectorAll('[data-dp]').forEach(x => x.onclick = () => { dashPer = x.dataset.dp; pageDashboard(); });
+  document.querySelectorAll('[data-go]').forEach(x => x.onclick = () => { const n = document.querySelector(`.nav[data-p="${x.dataset.go}"]`); if (n) n.click(); });
+  const rb = document.getElementById('dashR'); if (rb) rb.onclick = () => pageDashboard();
+  if (typeof anTipInit === 'function') anTipInit();
+  window.__dashT = setInterval(() => { if (page !== 'dashboard') return clearInterval(window.__dashT); if (!document.querySelector('.modal,.overlay')) pageDashboard(); }, 60000);
 }
 async function pageAudit(){
   const {data,error} = await sb.from('audit_logs').select('*').order('created_at',{ascending:false}).limit(200);
