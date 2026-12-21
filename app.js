@@ -134,11 +134,11 @@ const NAV = [
   {k:'dashboard',i:'▦',perm:'page.dashboard'},{k:'pos',i:'🛒',perm:'sales.pos'},{k:'sales',i:'💰',perm:'page.sales'},{k:'menu',i:'📋',perm:'sales.menu'},{k:'combos',i:'🎁',perm:'page.combos'},
   {k:'items',l:'ingredients',i:'🧂',perm:'page.items'},{k:'categories',i:'🏷️',perm:'page.categories'},{k:'suppliers',i:'🚚',perm:'page.suppliers'},{k:'recipes',i:'🍲',perm:'page.recipes'},
   {k:'inventory',i:'📦',perm:'page.inventory'},{k:'purchases',i:'🧾',perm:'page.purchases'},{k:'transfers',i:'🔁',perm:'page.transfers'},{k:'production',i:'👨‍🍳',perm:'page.production'},{k:'expenses',i:'💸',perm:'page.expenses'},{k:'overhead',i:'🏢',perm:'page.overhead'},{k:'waste',i:'🗑️',perm:'page.waste'},{k:'stocktake',i:'📋',perm:'page.stocktake'},{k:'insights',i:'🔎',perm:'page.insights'},{k:'payables',i:'🧾',perm:'page.payables'},{k:'treasury',i:'🏦',perm:'page.treasury'},{k:'finance',i:'📈',perm:'page.finance'},{k:'hr',i:'👥',perm:'page.hr'},{k:'assets',i:'🏗️',perm:'page.assets'},{k:'backup',i:'💾',perm:'page.backup'},{k:'catering',i:'🍽️',perm:'page.catering'},{k:'orders',i:'🛎️',perm:'page.orders'},{k:'kitchen',i:'👩‍🍳',perm:'page.kitchen'},{k:'qrmgr',i:'📱',perm:'qr.manage'},{k:'analytics',i:'📊',perm:'page.analytics'},
-  {k:'branches',i:'🏬',perm:'page.branches'},{k:'users',i:'👥',owner:true},{k:'audit',i:'📜',perm:'audit.view'},{k:'settings',i:'⚙️'}
+  {k:'branches',i:'🏬',perm:'page.branches'},{k:'users',i:'👥',owner:true},{k:'audit',i:'📜',perm:'audit.view'},{k:'settings',i:'⚙️',perm:'settings.manage'}
 ];
 function render(){
   const items = NAV.filter(n => (!n.owner || me.role==='owner') && has(n.perm));
-  if (!items.some(n => n.k === page)) page = items[0].k;
+  if (!items.some(n => n.k === page)) page = ((has('page.kitchen') && !has('sales.pos') && items.find(n => n.k === 'kitchen')) || items[0]).k;
   $('#app').innerHTML = `<div class="shell">
     <aside class="side" id="side"><h2>${t('app_name')}</h2>
       ${items.map(n => `<button class="nav ${page===n.k?'on':''}" data-p="${n.k}"><span>${n.i}</span>${t(n.l||n.k)}</button>`).join('')}
@@ -150,7 +150,7 @@ function render(){
     </div></div>`;
   document.querySelectorAll('.nav').forEach(b => b.onclick = () => { page = b.dataset.p; recipeView = null; poView = null; stView = null; catView = null; catEd = null; render(); });
   $('#menuBtn').onclick = () => $('#side').classList.toggle('open');
-  paintThemeBtn(); $('#thBtn').onclick = cycleTheme;
+  paintThemeBtn(); $('#thBtn').onclick = cycleTheme; if (typeof qoBadgeStart === 'function') qoBadgeStart();
   $('#out').onclick = async () => { await sb.auth.signOut(); me = null; renderAuth(); };
   route();
 }

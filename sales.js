@@ -203,6 +203,7 @@ function receiptText(s, lines){
 
 /* ---------- الكاشير ---------- */
 let posBranch = null, cart = {}, posMenu = [], posKey = null, posQ = '', posDisc = '', posReason = '', posMethod = 'cash', posRef = '', posCash = '', posCat = '';
+let posKit = (() => { try { return localStorage.getItem('kcp_poskit') === '1'; } catch (e) { return false; } })(), posType = 'pickup', posInfo = {table: '', name: '', phone: '', addr: ''};
 const heldKey = () => 'kcp_held_' + posBranch;
 const heldGet = () => { try { return JSON.parse(localStorage.getItem(heldKey()) || '[]'); } catch (e) { return []; } };
 const heldSet = a => { try { localStorage.setItem(heldKey(), JSON.stringify(a)); } catch (e) {} };
@@ -292,11 +293,18 @@ function drawCart(){
     ${posMethod === 'cash' ? `<div class="fl"><label>${t('cash_received')}</label><input id="cC" type="number" min="0" step="any" value="${esc(posCash)}">
       ${total > 0 ? `<div class="quick">${quickCash(total).map(v => `<button type="button" data-q="${v}">${v === total ? t('exact') : nf(v)}</button>`).join('')}</div>` : ''}
       ${num(posCash) >= total && total > 0 && posCash !== '' ? `<div class="row2"><span>${t('change_due')}</span><b>${money(num(posCash) - total)}</b></div>` : ''}</div>` : ''}
+    ${has('page.orders') ? `<div class="fl" style="border-top:1px dashed var(--bd);padding-top:8px"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="kS" ${posKit ? 'checked' : ''}> 👨‍🍳 <b>${L('إرسال الطلب لشاشة المطبخ', 'Send to the kitchen screen')}</b></label></div>
+      ${posKit ? `<div class="pay" style="flex-wrap:wrap">${[['dine_in', '🍽️', 'صالة', 'Dine-in'], ['pickup', '🥡', 'تيك أواي', 'Takeaway'], ['delivery', '🛵', 'توصيل', 'Delivery']].map(([k, i, a, e]) => `<label style="min-width:30%"><input type="radio" name="kt" value="${k}" ${posType === k ? 'checked' : ''}><span>${i} ${lang === 'ar' ? a : e}</span></label>`).join('')}</div>
+      ${posType === 'dine_in' ? `<div class="fl"><label>${L('رقم / اسم الترابيزة', 'Table')}</label><input id="kTb" maxlength="20" value="${esc(posInfo.table)}"></div>` : `<div class="fl"><label>${L('اسم الزبون', 'Customer name')}${posType === 'delivery' ? ' *' : ''}</label><input id="kNm" maxlength="60" value="${esc(posInfo.name)}"></div><div class="fl"><label>${L('الموبايل', 'Phone')}${posType === 'delivery' ? ' *' : ''}</label><input id="kPh" maxlength="20" inputmode="tel" value="${esc(posInfo.phone)}" style="direction:ltr;text-align:start"></div>`}
+      ${posType === 'delivery' ? `<div class="fl"><label>${L('العنوان', 'Address')} *</label><textarea id="kAd" rows="2" maxlength="250">${esc(posInfo.addr)}</textarea></div>` : ''}` : ''}` : ''}
     <div class="bar"><button class="btn" id="cGo" ${ids.length ? '' : 'disabled'} style="flex:1">${t('confirm_sale')}</button>
       <button class="btn g" id="cHold" ${ids.length ? '' : 'disabled'}>⏸️</button><button class="btn g" id="cClr" ${ids.length ? '' : 'disabled'}>${t('clear_cart')}</button></div>`;
   document.querySelectorAll('#cartP [data-m]').forEach(b => b.onclick = () => addToCart(b.dataset.m, -1));
   document.querySelectorAll('#cartP [data-p]').forEach(b => b.onclick = () => addToCart(b.dataset.p, 1));
   document.querySelectorAll('#cartP [name=pm]').forEach(b => b.onchange = () => { posMethod = b.value; drawCart(); });
+  if ($('#kS')) $('#kS').onchange = e => { posKit = e.target.checked; try { localStorage.setItem('kcp_poskit', posKit ? '1' : '0'); } catch (x) {} drawCart(); };
+  document.querySelectorAll('#cartP [name=kt]').forEach(b => b.onchange = () => { posType = b.value; drawCart(); });
+  [['kTb', 'table'], ['kNm', 'name'], ['kPh', 'phone'], ['kAd', 'addr']].forEach(([id, k]) => { const e = $('#' + id); if (e) e.oninput = ev => { posInfo[k] = ev.target.value; }; });
   if ($('#cD')) $('#cD').onchange = e => { posDisc = e.target.value; drawCart(); };
   if ($('#cR')) $('#cR').oninput = e => { posReason = e.target.value; };
   if ($('#cRef')) $('#cRef').oninput = e => { posRef = e.target.value; };
@@ -311,6 +319,7 @@ async function checkout(total, disc){
   if (!lines.length) return;
   if (disc > 0 && !posReason.trim()) return toast(t('err_s_discreason'), true);
   if (posMethod === 'cash' && posCash !== '' && num(posCash) < total) return toast(t('err_s_cash'), true);
+  if (posKit && has('page.orders') && posType === 'delivery' && (posInfo.name.trim().length < 2 || posInfo.phone.trim().length < 8 || posInfo.addr.trim().length < 5)) return toast(L('اكتب اسم وموبايل وعنوان الزبون للتوصيل', 'Enter the customer name, phone and address for delivery'), true);
   const btn = $('#cGo'); btn.disabled = true;
   posKey = posKey || uuid();
   const {data, error} = await sb.rpc('sale_create', {p_branch: posBranch, p_lines: lines, p_method: posMethod, p_discount: disc,
@@ -321,6 +330,7 @@ async function checkout(total, disc){
     btn.disabled = false; return;
   }
   const cash = posMethod === 'cash' ? posCash : '';
+  if (posKit && has('page.orders')) { const r = await sb.rpc('qr_ticket_from_sale', {p_sale: data, p_type: posType, p_table: posInfo.table, p_name: posInfo.name, p_phone: posInfo.phone, p_address: posInfo.addr, p_note: null}); toast(r.error ? L('اتسجّلت الفاتورة بس تعذّر الإرسال للمطبخ: ', 'Sale saved but sending to kitchen failed: ') + r.error.message : '👨‍🍳 ' + L('اتبعت للمطبخ', 'Sent to the kitchen'), !!r.error); posInfo = {table: '', name: '', phone: '', addr: ''}; }
   cart = {}; posDisc = ''; posReason = ''; posCash = ''; posRef = ''; posKey = null;
   await showReceipt(data, cash);
   pagePOS();

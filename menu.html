@@ -58,6 +58,11 @@ textarea,input[type=text]{width:100%;border:1px solid var(--bd);background:var(-
 .toast{position:fixed;top:14px;inset-inline:14px;z-index:99;background:#111e;color:#fff;border-radius:12px;padding:12px 14px;text-align:center;font-size:14px}
 .empty{text-align:center;color:var(--mu);padding:40px 10px}
 .fatal{min-height:80vh;display:flex;align-items:center;justify-content:center;text-align:center;padding:30px;color:var(--mu);font-size:16px}
+.tcard{display:flex;gap:14px;align-items:center;width:100%;text-align:start;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:16px;padding:16px;margin-bottom:12px;font-size:16px;cursor:pointer;box-shadow:var(--sh);font-family:inherit}
+.tcard:active{transform:scale(.98)}.tcard small{color:var(--mu);font-size:13px}
+.lb{display:block;font-size:13px;color:var(--mu);margin:8px 0 3px}
+.pm{display:flex;flex-direction:column;gap:6px}.pm label{border:1px solid var(--bd);background:var(--card);border-radius:12px;padding:11px 12px;cursor:pointer;font-size:14px;display:flex;gap:8px;align-items:center}.pm label.on{border-color:var(--pri);background:#0a7a5a14;font-weight:700}
+.payb{background:#e8a31718;border:1px solid #e8a317;border-radius:12px;padding:10px 12px;margin-top:10px}.okb{background:#0a7a5a18;border:1px solid var(--ok);color:var(--ok);border-radius:12px;padding:10px 12px;margin-top:10px;font-weight:700}
 </style>
 </head>
 <body>
@@ -74,58 +79,95 @@ const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xx
 let device = ls.get('kcp_dev'); if (!device) { device = uuid(); ls.set('kcp_dev', device); }
 let lang = ls.get('kcp_lang') || (/^ar/i.test(navigator.language || 'ar') ? 'ar' : 'en');
 const T = {
- ar:{menu:'المنيو',orders:'طلباتي',pay:'الدفع',search:'ابحث عن وجبة…',all:'الكل',soldout:'نفد',add:'أضف',cart:'راجع طلبك',total:'الإجمالي',send:'ابعت الطلب للكاشير',sending:'جاري الإرسال…',note:'ملاحظات على الطلب (اختياري)',lnote:'ملاحظة على الصنف (مثلاً: من غير بصل)',
-  s_pending:'مستني تأكيد الكاشير',s_confirmed:'الكاشير أكّد طلبك',s_received:'المطبخ استلم طلبك',s_preparing:'بيتحضّر دلوقتي 👨‍🍳',s_ready:'جاهز! 🎉',s_served:'بالهنا والشفا 😋',s_paid:'تم الدفع — شكرًا لزيارتك 💚',s_rejected:'الطلب مرفوض',s_cancelled:'الطلب ملغي',
-  d_pending:'لسه الكاشير ما أكدش. الطلب مش هيدخل المطبخ إلا بعد التأكيد.',d_confirmed:'طلبك اتأكد وبيدخل المطبخ.',d_received:'المطبخ شاف طلبك وهيبدأ فيه.',d_preparing:'الشيف شغال على طلبك.',d_ready:'طلبك جاهز وفي الطريق ليك.',d_served:'اتفضل طلبك. لو خلصت اطلب الحساب.',
-  reason:'السبب',cancel:'إلغاء الطلب',cancelq:'تأكيد إلغاء الطلب؟',waiter:'🙋 نادي الويتر',bill:'🧾 اطلب الحساب',called:'تم إبلاغ الكاشير ✅',noorders:'لسه ما طلبتش حاجة. اختار من المنيو وابعت طلبك.',
-  paytitle:'طرق الدفع المتاحة',paynote:'تقدر تدفع للكاشير مباشرة، أو بأي طريقة من دول. الدفع بيتأكد من الكاشير.',copy:'نسخ',copied:'اتنسخ ✔',open:'فتح لينك الدفع',nopay:'ادفع للكاشير مباشرة (كاش/فيزا).',paid_q:'دفعت؟ بلّغ الكاشير',ref:'رقم العملية (اختياري)',notify:'أنا دفعت',notified:'اتبلغ الكاشير، هيتأكد ويقفل الحساب.',
-  cal:'سعرة',closed:'الطلب مقفول حاليًا. اطلب من الكاشير.',bad:'اللينك ده مش صالح. اسأل الكاشير.',table:'ترابيزة',sent:'الطلب اتبعت! مستني تأكيد الكاشير ⏳',e_many:'عندك طلبات كتير مستنية. استنى الكاشير يأكدها.',e_wait:'استنى لحظة وجرّب تاني.',e_busy:'الكاشير مشغول دلوقتي، اطلب منه مباشرة.',e_na:'صنف من اللي طلبته مش متاح دلوقتي. حدّث الصفحة.',e_x:'حصلت مشكلة. جرّب تاني.',
-  b_new:'جديد',b_spicy:'حار',b_vegan:'نباتي',b_popular:'الأكثر طلبًا',b_chef:'اختيار الشيف',allergens:'⚠️ حساسية: ',egp:'ج.م',items:'صنف',refresh:'اتحدّث'},
- en:{menu:'Menu',orders:'My orders',pay:'Pay',search:'Search for a meal…',all:'All',soldout:'Sold out',add:'Add',cart:'Review order',total:'Total',send:'Send order to cashier',sending:'Sending…',note:'Order notes (optional)',lnote:'Item note (e.g. no onions)',
-  s_pending:'Waiting for cashier confirmation',s_confirmed:'Cashier confirmed',s_received:'Kitchen received it',s_preparing:'Being prepared 👨‍🍳',s_ready:'Ready! 🎉',s_served:'Enjoy your meal 😋',s_paid:'Paid — thank you 💚',s_rejected:'Order rejected',s_cancelled:'Order cancelled',
-  d_pending:'The cashier has not confirmed yet. The kitchen only starts after confirmation.',d_confirmed:'Confirmed — heading to the kitchen.',d_received:'The kitchen has seen your order.',d_preparing:'The chef is working on it.',d_ready:'Your order is ready and on its way.',d_served:'Enjoy! Ask for the bill when you are done.',
-  reason:'Reason',cancel:'Cancel order',cancelq:'Cancel this order?',waiter:'🙋 Call waiter',bill:'🧾 Ask for the bill',called:'The cashier was notified ✅',noorders:'No orders yet. Pick from the menu and send your order.',
-  paytitle:'Available payment methods',paynote:'You can pay the cashier directly, or use any method below. Payment is verified by the cashier.',copy:'Copy',copied:'Copied ✔',open:'Open payment link',nopay:'Pay the cashier directly (cash/card).',paid_q:'Already paid? Tell the cashier',ref:'Transaction reference (optional)',notify:'I paid',notified:'The cashier was notified and will verify.',
-  cal:'kcal',closed:'Ordering is currently closed. Please ask the cashier.',bad:'This link is not valid. Please ask the cashier.',table:'Table',sent:'Order sent! Waiting for the cashier ⏳',e_many:'You have several orders waiting. Please wait for the cashier.',e_wait:'Please wait a moment and try again.',e_busy:'The cashier is busy, please order at the counter.',e_na:'An item is no longer available. Refresh the page.',e_x:'Something went wrong. Try again.',
-  b_new:'New',b_spicy:'Spicy',b_vegan:'Vegan',b_popular:'Popular',b_chef:"Chef's pick",allergens:'⚠️ Allergens: ',egp:'EGP',items:'items',refresh:'updated'}};
+ ar:{menu:'المنيو',orders:'طلباتي',pay:'طرق الدفع',search:'ابحث عن وجبة…',all:'الكل',soldout:'نفد',cart:'راجع طلبك',total:'الإجمالي',subtotal:'ثمن الأصناف',fee:'رسوم التوصيل',send:'ابعت الطلب',sending:'جاري الإرسال…',note:'ملاحظات على الطلب (اختياري)',lnote:'ملاحظة على الصنف (مثلاً: من غير بصل)',
+  how:'إزاي هتستلم طلبك؟',t_pickup:'استلام من المطعم',t_delivery:'توصيل لحد البيت',t_dine_in:'أكل في المطعم',t_pickup_d:'تيجي تاخده بنفسك',t_delivery_d:'نوصّله على عنوانك',t_dine_in_d:'اختار رقم ترابيزتك',change:'تغيير',tablewhich:'رقم الترابيزة',choosetable:'اختار الترابيزة',
+  name:'الاسم',phone:'رقم الموبايل',address:'العنوان بالتفصيل',area:'المنطقة',choosearea:'اختار المنطقة',min:'الحد الأدنى للتوصيل',
+  s_pending:'مستني تأكيد الكاشير',s_confirmed:'الكاشير أكّد طلبك',s_received:'المطبخ استلم طلبك',s_preparing:'بيتحضّر دلوقتي 👨‍🍳',s_ready:'جاهز! 🎉',s_served:'اتقدّم 😋',s_rejected:'الطلب مرفوض',s_cancelled:'الطلب ملغي',
+  r_pickup:'جاهز للاستلام! 🎉',r_delivery:'جاهز، هيخرج للتوصيل 🛵',v_pickup:'اتسلّم — بالهنا والشفا 😋',v_delivery:'خرج للتوصيل 🛵',
+  d_pending:'لسه الكاشير ما أكدش. الطلب مش هيدخل المطبخ إلا بعد التأكيد.',d_confirmed:'طلبك اتأكد وبيدخل المطبخ.',d_received:'المطبخ شاف طلبك وهيبدأ فيه.',d_preparing:'الشيف شغال على طلبك.',d_ready:'طلبك جاهز.',d_served:'بالهنا والشفا!',
+  st1:'أُرسل',st2:'تأكيد',st3:'تحضير',st4:'جاهز',st5_dine_in:'تقديم',st5_pickup:'استلام',st5_delivery:'توصيل',
+  reason:'السبب',cancel:'إلغاء الطلب',cancelq:'تأكيد إلغاء الطلب؟',waiter:'🙋 نادي الويتر',called:'تم إبلاغ الكاشير ✅',noorders:'لسه ما طلبتش حاجة. اختار من المنيو وابعت طلبك.',
+  paytitle:'الدفع',paywhen_dine_in:'ادفع قبل ما الأكل يتقدّم لك.',paywhen_pickup:'ادفع قبل ما تستلم طلبك.',paywhen_delivery:'ادفع أونلاين قبل التوصيل، أو كاش للمندوب عند الاستلام.',
+  m_cash:'كاش',m_cash_dine_in:'ادفع كاش للكاشير',m_cash_pickup:'ادفع كاش عند الاستلام',m_cash_delivery:'كاش للمندوب عند الاستلام',m_card:'فيزا / كارت',m_card_d:'على ماكينة الكاشير',
+  paybox:'المطلوب دفعه',paid_ok:'✔ تم الدفع',notpaid:'لسه ما اتدفعش',paid_q:'دفعت أونلاين؟ بلّغ الكاشير',how_pay:'اختار طريقة الدفع',paynote:'مفيش دفع بيتأكد تلقائيًا؛ الكاشير بيتأكد من وصول المبلغ.',
+  copy:'نسخ',copied:'اتنسخ ✔',open:'فتح لينك الدفع',ref:'رقم العملية (اختياري)',notify:'أنا دفعت',notified:'اتبلغ الكاشير، هيتأكد من الدفع.',intent:'طريقة الدفع اللي اخترتها',
+  cal:'سعرة',closed:'الطلب مقفول حاليًا. اطلب من الكاشير.',bad:'اللينك ده مش صالح. اسأل الكاشير.',table:'ترابيزة',sent:'الطلب اتبعت! مستني تأكيد الكاشير ⏳',
+  e_many:'عندك طلبات كتير مستنية. استنى الكاشير يأكدها.',e_wait:'استنى لحظة وجرّب تاني.',e_busy:'الكاشير مشغول دلوقتي، اطلب منه مباشرة.',e_na:'صنف من اللي طلبته مش متاح دلوقتي. حدّث الصفحة.',e_x:'حصلت مشكلة. جرّب تاني.',
+  e_name:'اكتب اسمك',e_phone:'اكتب رقم موبايل صحيح',e_addr:'اكتب العنوان بالتفصيل',e_area:'اختار المنطقة',e_table:'اختار رقم الترابيزة',e_min:'الطلب أقل من الحد الأدنى للتوصيل',e_type:'اختار طريقة الاستلام',
+  b_new:'جديد',b_spicy:'حار',b_vegan:'نباتي',b_popular:'الأكثر طلبًا',b_chef:'اختيار الشيف',allergens:'⚠️ حساسية: ',egp:'ج.م',items:'صنف'},
+ en:{menu:'Menu',orders:'My orders',pay:'Payment',search:'Search for a meal…',all:'All',soldout:'Sold out',cart:'Review order',total:'Total',subtotal:'Items',fee:'Delivery fee',send:'Send order',sending:'Sending…',note:'Order notes (optional)',lnote:'Item note (e.g. no onions)',
+  how:'How would you like your order?',t_pickup:'Pick up from the restaurant',t_delivery:'Delivery to your door',t_dine_in:'Eat in the restaurant',t_pickup_d:'Come and collect it',t_delivery_d:'We bring it to your address',t_dine_in_d:'Choose your table number',change:'Change',tablewhich:'Table number',choosetable:'Choose your table',
+  name:'Name',phone:'Mobile number',address:'Full address',area:'Area',choosearea:'Choose your area',min:'Minimum delivery order',
+  s_pending:'Waiting for cashier confirmation',s_confirmed:'Cashier confirmed',s_received:'Kitchen received it',s_preparing:'Being prepared 👨‍🍳',s_ready:'Ready! 🎉',s_served:'Served 😋',s_rejected:'Order rejected',s_cancelled:'Order cancelled',
+  r_pickup:'Ready for pickup! 🎉',r_delivery:'Ready — going out for delivery 🛵',v_pickup:'Collected — enjoy 😋',v_delivery:'Out for delivery 🛵',
+  d_pending:'The cashier has not confirmed yet. The kitchen only starts after confirmation.',d_confirmed:'Confirmed — heading to the kitchen.',d_received:'The kitchen has seen your order.',d_preparing:'The chef is working on it.',d_ready:'Your order is ready.',d_served:'Enjoy!',
+  st1:'Sent',st2:'Confirmed',st3:'Cooking',st4:'Ready',st5_dine_in:'Served',st5_pickup:'Pickup',st5_delivery:'Delivery',
+  reason:'Reason',cancel:'Cancel order',cancelq:'Cancel this order?',waiter:'🙋 Call waiter',called:'The cashier was notified ✅',noorders:'No orders yet. Pick from the menu and send your order.',
+  paytitle:'Payment',paywhen_dine_in:'Pay before your food is served.',paywhen_pickup:'Pay before you collect your order.',paywhen_delivery:'Pay online before delivery, or cash to the rider on arrival.',
+  m_cash:'Cash',m_cash_dine_in:'Pay cash to the cashier',m_cash_pickup:'Pay cash on pickup',m_cash_delivery:'Cash to the rider on arrival',m_card:'Card',m_card_d:'On the cashier terminal',
+  paybox:'Amount due',paid_ok:'✔ Paid',notpaid:'Not paid yet',paid_q:'Paid online? Tell the cashier',how_pay:'Choose how you will pay',paynote:'Payments are never auto-confirmed; the cashier verifies the money arrived.',
+  copy:'Copy',copied:'Copied ✔',open:'Open payment link',ref:'Transaction reference (optional)',notify:'I paid',notified:'The cashier was notified and will verify.',intent:'Your chosen payment method',
+  cal:'kcal',closed:'Ordering is currently closed. Please ask the cashier.',bad:'This link is not valid. Please ask the cashier.',table:'Table',sent:'Order sent! Waiting for the cashier ⏳',
+  e_many:'You have several orders waiting. Please wait for the cashier.',e_wait:'Please wait a moment and try again.',e_busy:'The cashier is busy, please order at the counter.',e_na:'An item is no longer available. Refresh the page.',e_x:'Something went wrong. Try again.',
+  e_name:'Enter your name',e_phone:'Enter a valid mobile number',e_addr:'Enter your full address',e_area:'Choose your area',e_table:'Choose your table',e_min:'Below the minimum delivery order',e_type:'Choose how you want your order',
+  b_new:'New',b_spicy:'Spicy',b_vegan:'Vegan',b_popular:'Popular',b_chef:"Chef's pick",allergens:'⚠️ Allergens: ',egp:'EGP',items:'items'}};
 const t = k => (T[lang][k] != null ? T[lang][k] : k);
 const money = n => (Math.round(Number(n) * 100) / 100).toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-US') + ' ' + t('egp');
 const BADGE = {new:'🆕', spicy:'🌶️', vegan:'🌱', popular:'🔥', chef:'👨‍🍳'};
-const STEPS = ['pending','confirmed','preparing','ready','served'];
+const TYPES = {pickup:'🥡', delivery:'🛵', dine_in:'🍽️'};
 const sb = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {auth:{persistSession:false}});
-let M = null, tab = 'menu', cat = '', qry = '', cart = {}, notes = {}, orderNote = '', orders = [], subKey = null, poll = null, prevSt = {}, sheet = null, busy = false, called = {}, payFor = null;
+let M = null, tab = 'menu', cat = '', qry = '', cart = {}, notes = {}, orderNote = '', orders = [], subKey = null, poll = null, prevSt = {}, sheet = null, busy = false, called = {};
+let otype = null, tableNo = '', cust = {name: ls.get('kcp_name') || '', phone: ls.get('kcp_phone') || '', address: ls.get('kcp_addr') || '', area: ''}, payPick = 'cash';
 const nm = x => lang === 'ar' ? x.name_ar : (x.name_en || x.name_ar);
-const toast = m => { const d = document.createElement('div'); d.className = 'toast'; d.textContent = m; document.body.appendChild(d); setTimeout(() => d.remove(), 3200); };
-const errMsg = e => { const m = (e && e.message) || ''; if (/Too many pending/i.test(m)) return t('e_many'); if (/Please wait/i.test(m)) return t('e_wait'); if (/Busy/i.test(m)) return t('e_busy'); if (/not available|Duplicate/i.test(m)) return t('e_na'); if (/closed/i.test(m)) return t('closed'); return t('e_x'); };
+const toast = m => { const d = document.createElement('div'); d.className = 'toast'; d.textContent = m; document.body.appendChild(d); setTimeout(() => d.remove(), 3500); };
+const errMsg = e => { const m = (e && e.message) || ''; if (/Too many pending/i.test(m)) return t('e_many'); if (/Please wait/i.test(m)) return t('e_wait'); if (/Busy/i.test(m)) return t('e_busy'); if (/not available|Duplicate/i.test(m)) return t('e_na'); if (/closed/i.test(m)) return t('closed');
+  if (/Name is required/i.test(m)) return t('e_name'); if (/phone/i.test(m)) return t('e_phone'); if (/address/i.test(m)) return t('e_addr'); if (/area/i.test(m)) return t('e_area'); if (/valid table/i.test(m)) return t('e_table'); if (/minimum/i.test(m)) return t('e_min'); return t('e_x'); };
 async function rpc(fn, args) { const {data, error} = await sb.rpc(fn, args); if (error) throw error; return data; }
 function beep() { try { const c = new (window.AudioContext || window.webkitAudioContext)(); const o = c.createOscillator(), g = c.createGain(); o.connect(g); g.connect(c.destination); o.frequency.value = 880; g.gain.value = .15; o.start(); o.stop(c.currentTime + .18); if (navigator.vibrate) navigator.vibrate(120); } catch (e) {} }
 function safeUrl(v) { return /^(https:\/\/|tel:)/i.test(v) ? v : null; }
+const feeFor = () => { if (otype !== 'delivery') return 0; const z = (M.zones || []).find(x => x.name === cust.area); return z ? Number(z.fee) : ((M.zones || []).length ? 0 : Number(M.delivery_fee || 0)); };
 
 async function boot() {
   if (!code) return fatal(t('bad'));
   try { M = await rpc('qr_menu', {p_code: code}); } catch (e) { return fatal(/closed/i.test(e.message || '') ? t('closed') : t('bad')); }
-  document.title = (lang === 'ar' ? M.branch_ar : M.branch_en || M.branch_ar) + ' — ' + t('table') + ' ' + M.table_number;
+  document.title = (lang === 'ar' ? M.branch_ar : M.branch_en || M.branch_ar) + (M.mode === 'table' ? ' — ' + t('table') + ' ' + M.table_number : '');
+  M.types = (M.types || []).filter(Boolean);
+  if (M.mode === 'table') otype = 'dine_in'; else if (M.types.length === 1) otype = M.types[0];
   await loadOrders(); render(); startPoll();
 }
 function fatal(m) { $('#app').innerHTML = `<div class="fatal">${esc(m)}</div>`; }
-async function loadOrders() { try { const o = await rpc('qr_status', {p_code: code, p_device: device}); if (prevSt && orders.length) o.forEach(x => { const p = prevSt[x.id]; if (p && p !== x.status) beep(); }); orders = o; prevSt = Object.fromEntries(o.map(x => [x.id, x.status])); } catch (e) {} }
+async function loadOrders() { try { const o = await rpc('qr_status', {p_code: code, p_device: device}); if (prevSt && orders.length) o.forEach(x => { const p = prevSt[x.id]; if (p && p !== x.status) beep(); }); orders = o; prevSt = Object.fromEntries(o.map(x => [x.id, x.status + (x.paid ? 'P' : '')])); } catch (e) {} }
 function startPoll() { clearInterval(poll); poll = setInterval(async () => { if (document.hidden) return; const before = JSON.stringify(prevSt); await loadOrders(); if (before !== JSON.stringify(prevSt) && !sheet) render(true); }, 4000); }
-const active = () => orders.filter(o => !['paid','rejected','cancelled'].includes(o.status));
+const active = () => orders.filter(o => !['rejected','cancelled'].includes(o.status) && !(o.status === 'served' && o.paid));
 const cartCount = () => Object.values(cart).reduce((a, b) => a + b, 0);
 const cartTotal = () => M.items.reduce((s, i) => s + (cart[i.id] || 0) * Number(i.price), 0);
+const stLabel = o => o.status === 'ready' && o.order_type !== 'dine_in' ? t('r_' + o.order_type) : o.status === 'served' && o.order_type !== 'dine_in' ? t('v_' + o.order_type) : t('s_' + o.status);
 
 function render(keep) {
   const sc = keep ? window.scrollY : 0;
+  if (!otype && M.mode === 'branch') return renderType();
   const cats = [...new Set(M.items.map(i => i.category).filter(Boolean))];
   const welcome = lang === 'ar' ? M.welcome_ar : M.welcome_en;
   const act = active().length;
-  $('#app').innerHTML = `<header><button id="lang">${lang === 'ar' ? 'English' : 'عربي'}</button><h1>🍽️ ${esc(lang === 'ar' ? M.branch_ar : (M.branch_en || M.branch_ar))}</h1><p>${esc(welcome || '')}</p><span class="tb">${t('table')} ${esc(M.table_label || M.table_number)}</span></header>
+  const where = otype === 'dine_in' ? (M.mode === 'table' ? `${t('table')} ${esc(M.table_label || M.table_number)}` : (tableNo ? `${t('table')} ${esc(tableNo)}` : t('t_dine_in'))) : t('t_' + otype);
+  $('#app').innerHTML = `<header><button id="lang">${lang === 'ar' ? 'English' : 'عربي'}</button><h1>🍽️ ${esc(lang === 'ar' ? M.branch_ar : (M.branch_en || M.branch_ar))}</h1><p>${esc(welcome || '')}</p>
+    <span class="tb">${TYPES[otype]} ${where}</span>${M.mode === 'branch' && M.types.length > 1 ? ` <button id="chg" class="tb" style="border:0;color:#fff;cursor:pointer;background:#ffffff40">${t('change')}</button>` : ''}</header>
   <div class="tabs"><button data-tb="menu" class="${tab === 'menu' ? 'on' : ''}">${t('menu')}</button><button data-tb="orders" class="${tab === 'orders' ? 'on' : ''}">${t('orders')}${act ? `<span class="dot">${act}</span>` : ''}</button><button data-tb="pay" class="${tab === 'pay' ? 'on' : ''}">${t('pay')}</button></div>
   <div class="wrap" id="body">${tab === 'menu' ? menuHtml(cats) : tab === 'orders' ? ordersHtml() : payHtml()}</div>
   ${tab === 'menu' && cartCount() && M.accept ? `<div class="bar"><button id="cartB">🛒 ${t('cart')} · ${cartCount()} ${t('items')} · ${money(cartTotal())}</button></div>` : ''}`;
   $('#lang').onclick = () => { lang = lang === 'ar' ? 'en' : 'ar'; ls.set('kcp_lang', lang); document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr'; render(); };
+  const chg = $('#chg'); if (chg) chg.onclick = () => { otype = null; render(); };
   document.querySelectorAll('[data-tb]').forEach(b => b.onclick = () => { tab = b.dataset.tb; render(); window.scrollTo(0, 0); });
   bind(); if (keep) window.scrollTo(0, sc);
+}
+function renderType() {
+  const welcome = lang === 'ar' ? M.welcome_ar : M.welcome_en;
+  $('#app').innerHTML = `<header><button id="lang">${lang === 'ar' ? 'English' : 'عربي'}</button><h1>🍽️ ${esc(lang === 'ar' ? M.branch_ar : (M.branch_en || M.branch_ar))}</h1><p>${esc(welcome || '')}</p></header>
+  <div class="wrap"><h2 style="margin:6px 0 12px;font-size:18px">${t('how')}</h2>${M.types.map(k => `<button class="tcard" data-ty="${k}"><span style="font-size:34px">${TYPES[k]}</span><span><b>${t('t_' + k)}</b><br><small>${t('t_' + k + '_d')}</small>${k === 'delivery' && Number(M.delivery_min) > 0 ? `<br><small>${t('min')}: ${money(M.delivery_min)}</small>` : ''}</span></button>`).join('') || `<div class="empty">${t('closed')}</div>`}
+  <div id="tsel" style="display:none;margin-top:10px"><label>${t('tablewhich')}</label><select id="tn" style="width:100%;padding:12px;border-radius:12px;border:1px solid var(--bd);background:var(--card);color:var(--tx);font-size:16px"><option value="">${t('choosetable')}</option>${(M.tables || []).map(x => `<option value="${x.number}">${t('table')} ${x.number}${x.label ? ' — ' + esc(x.label) : ''}</option>`).join('')}</select><button class="btn" id="tgo" style="margin-top:10px">OK</button></div></div>`;
+  $('#lang').onclick = () => { lang = lang === 'ar' ? 'en' : 'ar'; ls.set('kcp_lang', lang); document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr'; render(); };
+  document.querySelectorAll('[data-ty]').forEach(b => b.onclick = () => { const k = b.dataset.ty; if (k === 'dine_in') { $('#tsel').style.display = 'block'; $('#tn').focus(); } else { otype = k; render(); } });
+  const go = $('#tgo'); if (go) go.onclick = () => { const v = $('#tn').value; if (!v) return toast(t('e_table')); otype = 'dine_in'; tableNo = v; render(); };
 }
 function menuHtml(cats) {
   const q = qry.trim().toLowerCase();
@@ -139,22 +181,35 @@ function menuHtml(cats) {
     ${(lang === 'ar' ? i.allergens_ar : i.allergens_en || i.allergens_ar) ? `<small>${t('allergens')}${esc(lang === 'ar' ? i.allergens_ar : (i.allergens_en || i.allergens_ar))}</small>` : ''}
     <div class="pr"><strong>${money(i.price)}</strong>${!i.available ? `<span class="tag">${t('soldout')}</span>` : !M.accept ? '' : n ? `<div class="st"><button data-m="${i.id}">−</button><span>${n}</span><button class="add" data-p="${i.id}">+</button></div>` : `<div class="st"><button class="add" data-p="${i.id}">+</button></div>`}</div></div></div>`; }).join('') || `<div class="empty">—</div>`}`;
 }
-function stepsHtml(o) { const idx = STEPS.indexOf(o.status === 'received' ? 'confirmed' : o.status === 'paid' ? 'served' : o.status); return `<div class="steps">${STEPS.map((s, i) => `<i class="${i < idx || o.status === 'paid' ? 'on' : i === idx ? (o.status === 'served' ? 'on' : 'cur') : ''}"></i>`).join('')}</div>`; }
+const STEPS = ['pending','confirmed','preparing','ready','served'];
+function stepsHtml(o) { const idx = STEPS.indexOf(o.status === 'received' ? 'confirmed' : o.status); const labs = [t('st1'), t('st2'), t('st3'), t('st4'), t('st5_' + o.order_type)];
+  return `<div class="steps">${STEPS.map((s, i) => `<i class="${i < idx || (o.status === 'served') ? 'on' : i === idx ? 'cur' : ''}"></i>`).join('')}</div><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--mu)">${labs.map(l => `<span>${l}</span>`).join('')}</div>`; }
+function methodBlock(m, o) { /* تفاصيل وسيلة دفع مختارة */
+  const p = (M.payments || []).filter(x => x.kind === m || (m === 'other' && x.kind === 'transfer'));
+  if (m === 'cash') return `<div class="pay"><b>💵 ${t('m_cash_' + (o ? o.order_type : otype))}</b></div>`;
+  if (m === 'card') return `<div class="pay"><b>💳 ${t('m_card')}</b><small style="color:var(--mu)">${t('m_card_d')}</small></div>`;
+  return p.map(x => payCard(x)).join('');
+}
+function payCard(p) { const u = safeUrl(p.value), isLink = u && /^https:/i.test(u), idx = (M.payments || []).indexOf(p);
+  return `<div class="pay"><b>${esc(p.label || p.kind)}</b><div class="v">${esc(p.value.replace(/^tel:/i, ''))}</div>${p.note ? `<small style="color:var(--mu)">${esc(p.note)}</small>` : ''}<div class="acts"><button class="btn s g" data-cp="${idx}">${t('copy')}</button>${isLink ? `<a class="btn s" style="text-decoration:none;text-align:center" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${t('open')}</a>` : ''}</div></div>`; }
+const methodsFor = ty => { const base = [['cash', '💵 ' + t('m_cash_' + ty)]]; if (ty !== 'delivery') base.push(['card', '💳 ' + t('m_card')]);
+  (M.payments || []).forEach(p => { const k = p.kind === 'transfer' ? 'other' : p.kind; if (!base.some(b => b[0] === k)) base.push([k, esc(p.label || p.kind)]); }); return base; };
 function ordersHtml() {
-  const calls = `<div class="acts" style="margin-bottom:12px"><button class="btn g s" data-call="waiter" ${called.waiter ? 'disabled' : ''}>${t('waiter')}</button><button class="btn g s" data-call="bill" ${called.bill ? 'disabled' : ''}>${t('bill')}</button></div>`;
+  const calls = M.mode === 'table' ? `<div class="acts" style="margin-bottom:12px"><button class="btn g s" data-call="waiter" ${called.waiter ? 'disabled' : ''}>${t('waiter')}</button></div>` : '';
   if (!orders.length) return calls + `<div class="empty">${t('noorders')}</div>`;
-  return calls + orders.map(o => `<div class="ord"><h3><span>#${o.day_no}</span><span class="tag">${t('s_' + o.status)}</span></h3>
-    ${['rejected','cancelled'].includes(o.status) ? (o.status === 'rejected' ? `<div class="rej"><b>${t('reason')}:</b> ${esc(o.reject_reason || '')}</div>` : '') : `${stepsHtml(o)}<div class="big">${t('s_' + o.status)}</div><small style="color:var(--mu)">${t('d_' + (o.status === 'paid' ? 'served' : o.status))}</small>`}
-    <div style="margin-top:8px">${(o.lines || []).map(l => `<div class="row"><span>${esc(l.emoji || '')} ${esc(lang === 'ar' ? l.name_ar : (l.name_en || l.name_ar))} × ${l.qty}</span><span>${money(l.price * l.qty)}</span></div>`).join('')}<div class="row"><b>${t('total')}</b><b>${money(o.subtotal)}</b></div></div>
+  return calls + orders.map(o => { const dead = ['rejected', 'cancelled'].includes(o.status), claimed = !!o.pay_claim_method, m = o.pay_claim_method || o.pay_intent || 'cash';
+    return `<div class="ord"><h3><span>${TYPES[o.order_type]} #${o.day_no}${o.table_number ? ' · ' + t('table') + ' ' + o.table_number : ''}</span><span class="tag">${esc(stLabel(o))}</span></h3>
+    ${dead ? (o.status === 'rejected' ? `<div class="rej"><b>${t('reason')}:</b> ${esc(o.reject_reason || '')}</div>` : '') : `${stepsHtml(o)}<div class="big">${esc(stLabel(o))}</div><small style="color:var(--mu)">${t('d_' + (o.status === 'pending' ? 'pending' : o.status))}</small>`}
+    <div style="margin-top:8px">${(o.lines || []).map(l => `<div class="row"><span>${esc(l.emoji || '')} ${esc(lang === 'ar' ? l.name_ar : (l.name_en || l.name_ar))} × ${l.qty}</span><span>${money(l.price * l.qty)}</span></div>`).join('')}
+      ${Number(o.delivery_fee) > 0 ? `<div class="row"><span>${t('fee')}</span><span>${money(o.delivery_fee)}</span></div>` : ''}<div class="row"><b>${t('total')}</b><b>${money(o.total)}</b></div></div>
     ${o.note ? `<small style="color:var(--mu)">📝 ${esc(o.note)}</small>` : ''}
-    ${o.status === 'pending' ? `<div class="acts"><button class="btn g s" data-cx="${o.id}">${t('cancel')}</button></div>` : ''}
-    ${['confirmed','received','preparing','ready','served'].includes(o.status) && !o.pay_claim_method ? `<div class="acts"><button class="btn g s" data-pf="${o.id}">💳 ${t('paid_q')}</button></div>` : ''}
-    ${o.pay_claim_method ? `<small style="color:var(--ok)">✔ ${t('notified')}</small>` : ''}</div>`).join('');
+    ${dead ? '' : o.paid ? `<div class="okb">${t('paid_ok')}</div>` : `<div class="payb"><b>💳 ${t('paybox')}: ${money(o.total)}</b><div style="font-size:13px;margin:2px 0 6px">${t('paywhen_' + o.order_type)}</div>${methodBlock(m, o)}
+      ${claimed ? `<small style="color:var(--ok)">✔ ${t('notified')}</small>` : (['instapay','wallet','fawry','other','transfer'].includes(m) ? `<div class="acts"><button class="btn g s" data-pf="${o.id}">💳 ${t('paid_q')}</button></div>` : '')}</div>`}
+    ${o.status === 'pending' ? `<div class="acts"><button class="btn g s" data-cx="${o.id}">${t('cancel')}</button></div>` : ''}</div>`; }).join('');
 }
 function payHtml() {
-  const ps = (M.payments || []);
-  return `<div class="msg">${t('paynote')}</div>${ps.length ? '' : `<div class="empty">${t('nopay')}</div>`}${ps.map((p, i) => { const u = safeUrl(p.value), isLink = u && /^https:/i.test(u);
-    return `<div class="pay"><b>${esc(p.label || p.kind)}</b><div class="v">${esc(p.value.replace(/^tel:/i, ''))}</div>${p.note ? `<small style="color:var(--mu)">${esc(p.note)}</small>` : ''}<div class="acts"><button class="btn s g" data-cp="${i}">${t('copy')}</button>${isLink ? `<a class="btn s" style="text-decoration:none;text-align:center" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${t('open')}</a>` : ''}</div></div>`; }).join('')}`;
+  const ty = otype || 'dine_in';
+  return `<div class="msg"><b>${t('paywhen_' + ty)}</b><br>${t('paynote')}</div>${methodsFor(ty).map(([k]) => k === 'cash' || k === 'card' ? methodBlock(k, {order_type: ty}) : '').join('')}${(M.payments || []).map(p => payCard(p)).join('')}`;
 }
 function bind() {
   const q = $('#q'); if (q) q.oninput = e => { qry = e.target.value; const p = e.target.selectionStart; render(true); const n = $('#q'); n.focus(); n.setSelectionRange(p, p); };
@@ -170,30 +225,51 @@ function bind() {
 function sheetOpen(html) { sheet = document.createElement('div'); sheet.className = 'sheet'; sheet.innerHTML = `<div>${html}</div>`; sheet.onclick = e => { if (e.target === sheet) sheetClose(); }; document.body.appendChild(sheet); }
 function sheetClose() { if (sheet) sheet.remove(); sheet = null; }
 function openCart() {
-  const lines = M.items.filter(i => cart[i.id]);
-  sheetOpen(`<h3 style="margin:0 0 8px">🛒 ${t('cart')}</h3>${lines.map(i => `<div class="row" style="flex-direction:column"><div style="display:flex;justify-content:space-between"><span>${esc(i.emoji || '')} ${esc(nm(i))} × ${cart[i.id]}</span><b>${money(i.price * cart[i.id])}</b></div><input type="text" data-ln="${i.id}" maxlength="100" placeholder="${t('lnote')}" value="${esc(notes[i.id] || '')}" style="margin-top:6px"></div>`).join('')}
-    <div class="row"><b>${t('total')}</b><b>${money(cartTotal())}</b></div><textarea id="on" rows="2" maxlength="200" placeholder="${t('note')}" style="margin:10px 0">${esc(orderNote)}</textarea>
-    <button class="btn" id="go">${t('send')}</button><div style="height:8px"></div><button class="btn g" id="cl">✕</button>`);
-  sheet.querySelectorAll('[data-ln]').forEach(i => i.oninput = e => { notes[i.dataset.ln] = e.target.value; });
-  $('#on').oninput = e => { orderNote = e.target.value; };
-  $('#cl').onclick = sheetClose;
-  $('#go').onclick = async () => {
-    if (busy) return; busy = true; const g = $('#go'); g.disabled = true; g.textContent = t('sending');
+  const lines = M.items.filter(i => cart[i.id]); const ty = otype, ms = methodsFor(ty); if (!ms.some(m => m[0] === payPick)) payPick = 'cash';
+  const needInfo = ty !== 'dine_in';
+  const draw = () => { const fee = feeFor(), sub = cartTotal();
+    sheet.firstChild.innerHTML = `<h3 style="margin:0 0 8px">🛒 ${t('cart')} — ${TYPES[ty]} ${t('t_' + ty)}</h3>
+    ${lines.map(i => `<div class="row" style="flex-direction:column"><div style="display:flex;justify-content:space-between"><span>${esc(i.emoji || '')} ${esc(nm(i))} × ${cart[i.id]}</span><b>${money(i.price * cart[i.id])}</b></div><input type="text" data-ln="${i.id}" maxlength="100" placeholder="${t('lnote')}" value="${esc(notes[i.id] || '')}" style="margin-top:6px"></div>`).join('')}
+    ${needInfo ? `<div style="margin:10px 0"><label class="lb">${t('name')} *</label><input type="text" id="cn" maxlength="60" value="${esc(cust.name)}" autocomplete="name"><label class="lb">${t('phone')} *</label><input type="text" id="cph" inputmode="tel" maxlength="20" value="${esc(cust.phone)}" autocomplete="tel" style="direction:ltr;text-align:start">
+      ${ty === 'delivery' ? `${(M.zones || []).length ? `<label class="lb">${t('area')} *</label><select id="car" style="width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--tx)"><option value="">${t('choosearea')}</option>${M.zones.map(z => `<option value="${esc(z.name)}" ${cust.area === z.name ? 'selected' : ''}>${esc(z.name)} — ${money(z.fee)}</option>`).join('')}</select>` : ''}<label class="lb">${t('address')} *</label><textarea id="cad" rows="2" maxlength="250">${esc(cust.address)}</textarea>${M.delivery_note ? `<small style="color:var(--mu)">${esc(M.delivery_note)}</small>` : ''}` : (M.pickup_note ? `<small style="color:var(--mu)">${esc(M.pickup_note)}</small>` : '')}</div>` : ''}
+    ${ty === 'dine_in' && M.mode === 'branch' ? `<div class="row"><span>${t('table')}</span><b>${esc(tableNo)}</b></div>` : ''}
+    <div class="row"><span>${t('subtotal')}</span><b>${money(sub)}</b></div>${ty === 'delivery' ? `<div class="row"><span>${t('fee')}</span><b>${money(fee)}</b></div>` : ''}<div class="row"><b>${t('total')}</b><b>${money(sub + fee)}</b></div>
+    <div style="margin:12px 0 4px"><b>💳 ${t('how_pay')}</b><div style="font-size:13px;color:var(--mu)">${t('paywhen_' + ty)}</div></div>
+    <div class="pm">${ms.map(([k, l]) => `<label class="${payPick === k ? 'on' : ''}"><input type="radio" name="pp" value="${k}" ${payPick === k ? 'checked' : ''}> ${l}</label>`).join('')}</div>
+    <textarea id="on" rows="2" maxlength="200" placeholder="${t('note')}" style="margin:10px 0">${esc(orderNote)}</textarea>
+    <button class="btn" id="go">${t('send')}</button><div style="height:8px"></div><button class="btn g" id="cl">✕</button>`;
+    const sh = sheet.firstChild;
+    sh.querySelectorAll('[data-ln]').forEach(i => i.oninput = e => { notes[i.dataset.ln] = e.target.value; });
+    const bindv = (id, f) => { const e = sh.querySelector(id); if (e) e.oninput = ev => { f(ev.target.value); }; };
+    bindv('#on', v => orderNote = v); bindv('#cn', v => cust.name = v); bindv('#cph', v => cust.phone = v); bindv('#cad', v => cust.address = v);
+    const ar = sh.querySelector('#car'); if (ar) ar.onchange = e => { cust.area = e.target.value; const keep = sh.scrollTop; draw(); sh.scrollTop = keep; };
+    sh.querySelectorAll('[name=pp]').forEach(r => r.onchange = () => { payPick = r.value; sh.querySelectorAll('.pm label').forEach(l => l.classList.toggle('on', l.querySelector('input').checked)); });
+    sh.querySelector('#cl').onclick = sheetClose;
+    sh.querySelector('#go').onclick = send;
+  };
+  const send = async () => {
+    if (busy) return; const fee = feeFor();
+    if (ty !== 'dine_in') { if (cust.name.trim().length < 2) return toast(t('e_name')); if (!/^[0-9+() -]{8,20}$/.test(cust.phone.trim())) return toast(t('e_phone')); }
+    if (ty === 'delivery') { if ((M.zones || []).length && !cust.area) return toast(t('e_area')); if (cust.address.trim().length < 5) return toast(t('e_addr')); if (Number(M.delivery_min) > cartTotal()) return toast(t('e_min') + ': ' + money(M.delivery_min)); }
+    busy = true; const g = sheet.querySelector('#go'); g.disabled = true; g.textContent = t('sending');
     if (!subKey) subKey = uuid();
     try {
-      await rpc('qr_submit', {p_code: code, p_lines: lines.map(i => ({recipe_id: i.id, qty: cart[i.id], note: notes[i.id] || ''})), p_note: orderNote, p_key: subKey, p_device: device});
+      await rpc('qr_submit', {p_code: code, p_lines: lines.map(i => ({recipe_id: i.id, qty: cart[i.id], note: notes[i.id] || ''})), p_note: orderNote, p_key: subKey, p_device: device, p_type: ty, p_table_no: ty === 'dine_in' && M.mode === 'branch' ? Number(tableNo) : null,
+        p_name: cust.name, p_phone: cust.phone, p_address: ty === 'delivery' ? cust.address : null, p_area: ty === 'delivery' ? cust.area : null, p_pay: payPick});
+      ls.set('kcp_name', cust.name); ls.set('kcp_phone', cust.phone); ls.set('kcp_addr', cust.address);
       cart = {}; notes = {}; orderNote = ''; subKey = null; sheetClose(); await loadOrders(); tab = 'orders'; render(); window.scrollTo(0, 0); toast(t('sent'));
-    } catch (e) { g.disabled = false; g.textContent = t('send'); toast(errMsg(e)); if (/not available/i.test(e.message || '')) { subKey = null; try { M = await rpc('qr_menu', {p_code: code}); } catch (e2) {} } }
+    } catch (e) { g.disabled = false; g.textContent = t('send'); toast(errMsg(e)); if (/not available/i.test(e.message || '')) { subKey = null; try { const keep = M.mode; M = await rpc('qr_menu', {p_code: code}); M.types = (M.types || []).filter(Boolean); } catch (e2) {} } }
     busy = false;
   };
+  sheetOpen(''); draw();
 }
 function openPaid(id) {
-  const ps = (M.payments || []);
-  const opts = [...ps.map(p => [p.kind === 'transfer' ? 'other' : p.kind, p.label || p.kind]), ['cash', lang === 'ar' ? 'كاش' : 'Cash'], ['card', lang === 'ar' ? 'فيزا' : 'Card']];
-  const seen = new Set(); const uniq = opts.filter(o => !seen.has(o[0]) && seen.add(o[0]));
-  sheetOpen(`<h3 style="margin:0 0 10px">💳 ${t('paid_q')}</h3><div class="acts" id="pm">${uniq.map((o, i) => `<button class="btn g s ${i ? '' : 'on'}" data-k="${esc(o[0])}">${esc(o[1])}</button>`).join('')}</div>
+  const o = orders.find(x => x.id === id); const kinds = [...new Set((M.payments || []).map(p => p.kind === 'transfer' ? 'other' : p.kind))];
+  const lab = k => ((M.payments || []).find(p => (p.kind === 'transfer' ? 'other' : p.kind) === k) || {}).label || k;
+  let k = (o && o.pay_intent && kinds.includes(o.pay_intent)) ? o.pay_intent : (kinds[0] || 'other');
+  sheetOpen(`<h3 style="margin:0 0 10px">💳 ${t('paid_q')}</h3><div class="acts" id="pm">${kinds.map(x => `<button class="btn g s" data-k="${esc(x)}">${esc(lab(x))}</button>`).join('')}</div>
     <input type="text" id="pr" maxlength="60" placeholder="${t('ref')}" style="margin:12px 0"><button class="btn" id="pn">${t('notify')}</button><div style="height:8px"></div><button class="btn g" id="cl">✕</button>`);
-  let k = uniq[0][0]; const mark = () => sheet.querySelectorAll('[data-k]').forEach(b => { b.style.background = b.dataset.k === k ? 'var(--pri)' : ''; b.style.color = b.dataset.k === k ? '#fff' : ''; }); mark();
+  const mark = () => sheet.querySelectorAll('[data-k]').forEach(b => { b.style.background = b.dataset.k === k ? 'var(--pri)' : ''; b.style.color = b.dataset.k === k ? '#fff' : ''; }); mark();
   sheet.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { k = b.dataset.k; mark(); });
   $('#cl').onclick = sheetClose;
   $('#pn').onclick = async () => { try { await rpc('qr_pay_notice', {p_code: code, p_device: device, p_id: id, p_method: k, p_ref: $('#pr').value}); sheetClose(); await loadOrders(); render(true); toast(t('notified')); } catch (e) { toast(errMsg(e)); } };
