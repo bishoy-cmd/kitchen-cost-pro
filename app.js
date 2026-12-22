@@ -62,9 +62,24 @@ async function setLang(l){
 const themeMode = () => { try { return localStorage.getItem('theme') || 'auto'; } catch (e) { return 'auto'; } };
 function applyTheme(){
   const m = themeMode(); const dark = m === 'dark' || (m === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light'; if (typeof applyAccent === 'function') applyAccent();
   const tc = document.querySelector('meta[name=theme-color]'); if (tc) tc.content = dark ? '#08111f' : '#0f766e';
 }
+const ACCENTS = {
+  teal:{n:'أخضر مزرق',e:'Teal',l:['#0f766e','#115e59','#0f766e','#0b3b38'],d:['#0d9488','#0f766e','#2dd4bf','#08111f']},
+  indigo:{n:'نيلي',e:'Indigo',l:['#4f46e5','#4338ca','#4f46e5','#1e1b4b'],d:['#6366f1','#4f46e5','#a5b4fc','#0f1020']},
+  emerald:{n:'زمردي',e:'Emerald',l:['#059669','#047857','#059669','#064e3b'],d:['#10b981','#059669','#6ee7b7','#06190f']},
+  rose:{n:'وردي',e:'Rose',l:['#e11d48','#be123c','#e11d48','#4c0519'],d:['#f43f5e','#e11d48','#fda4af','#1a0a10']},
+  amber:{n:'برتقالي',e:'Amber',l:['#d97706','#b45309','#b45309','#451a03'],d:['#f59e0b','#d97706','#fcd34d','#1a1006']},
+  slate:{n:'رمادي أنيق',e:'Slate',l:['#334155','#1e293b','#334155','#0f172a'],d:['#64748b','#475569','#cbd5e1','#0a0f1a']}
+};
+const accentKey = () => { try { return localStorage.getItem('accent') || 'teal'; } catch (e) { return 'teal'; } };
+function applyAccent(){
+  const a = ACCENTS[accentKey()] || ACCENTS.teal, dark = document.documentElement.dataset.theme === 'dark', v = dark ? a.d : a.l, st = document.documentElement.style;
+  if (accentKey() === 'teal') { ['--pri','--pri2','--prt','--side'].forEach(k => st.removeProperty(k)); return; }
+  st.setProperty('--pri', v[0]); st.setProperty('--pri2', v[1]); st.setProperty('--prt', v[2]); st.setProperty('--side', v[3]);
+}
+function setAccent(k){ try { localStorage.setItem('accent', k); } catch (e) {} applyAccent(); const tc = document.querySelector('meta[name=theme-color]'); if (tc && !(document.documentElement.dataset.theme === 'dark')) tc.content = (ACCENTS[k] || ACCENTS.teal).l[0]; }
 function setTheme(m){ try { localStorage.setItem('theme', m); } catch (e) {} applyTheme(); paintThemeBtn(); }
 const paintThemeBtn = () => { const b = $('#thBtn'); if (b) b.textContent = {light:'☀️', dark:'🌙', auto:'🌓'}[themeMode()]; };
 function cycleTheme(){ setTheme({light:'dark', dark:'auto', auto:'light'}[themeMode()]); }
@@ -112,11 +127,19 @@ async function loadRefs(){
     if (k === 'units') { const o = ['kg','g','l','ml','piece','box','carton','pack','bottle']; const ix = u => o.includes(u.code) ? o.indexOf(u.code) : 99; REF.units.sort((x,y) => ix(x) - ix(y)); }
   }
 }
+function offlineBoot(){
+  let sn = null; try { sn = JSON.parse(localStorage.getItem('kcp_boot') || 'null'); } catch (e) {}
+  if (!sn || !sn.me) return false;
+  me = sn.me; lang = me.lang || lang; applyLang(); perms = new Set(sn.perms || []); Object.keys(REF).forEach(k => { REF[k] = (sn.REF || {})[k] || []; });
+  page = has('sales.pos') ? 'pos' : page; render(); toast(lang === 'ar' ? '📴 شغّال بدون إنترنت: البيع بس متاح وبيتحفظ على الجهاز' : '📴 Offline mode: selling only, saved on this device'); return true;
+}
 async function boot(){
   applyLang();
-  const {data:{session}} = await sb.auth.getSession();
+  if (!navigator.onLine && offlineBoot()) return;
+  let session = null; try { ({data:{session}} = await sb.auth.getSession()); } catch (e) { if (offlineBoot()) return; }
   if (!session) return renderAuth();
-  const {data:p,error} = await sb.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
+  let p, error; try { ({data:p,error} = await sb.from('profiles').select('*').eq('id', session.user.id).maybeSingle()); } catch (e) { error = {message:'fetch'}; }
+  if (error && /fetch|network|load failed/i.test(error.message || '') && offlineBoot()) return;
   if (error || !p) { toast(error ? error.message : 'Profile not found', true); await sb.auth.signOut(); return renderAuth(); }
   if (!p.is_active) { await sb.auth.signOut(); renderAuth(); toast(t('inactive_acc'), true); return; }
   me = p; lang = p.lang || lang; localStorage.setItem('lang', lang); applyLang();
@@ -125,6 +148,7 @@ async function boot(){
   else { const {data:rp} = await sb.from('role_permissions').select('permission').eq('role', p.role); perms = new Set((rp || []).map(x => x.permission)); }
   await loadRefs();
   await loadOvh();
+  try { localStorage.setItem('kcp_boot', JSON.stringify({me, perms: [...perms], REF})); } catch (e) {}
   render();
   checkBackupReminder();
 }
@@ -317,6 +341,21 @@ async function pageAudit(){
       <p>${t('new_value')}</p><pre>${esc(JSON.stringify(a.new_value,null,2))}</pre>`);
   });
 }
+async function dbUsage(){
+  const box = $('#dbu'); if (!box) return;
+  const {data:d, error} = await sb.rpc('db_usage');
+  if (error || !d) { box.innerHTML = `<b>💾 ${lang === 'ar' ? 'حجم قاعدة البيانات' : 'Database size'}</b><p style="color:var(--mu)">${lang === 'ar' ? 'شغّل ملف المرحلة 12 في Supabase عشان تظهر الشاشة دي.' : 'Run the phase 12 SQL to enable this panel.'}</p>`; return; }
+  const MB = 1048576, LIM = {db: 500 * MB, st: 1024 * MB}, mb = v => (v / MB).toFixed(v < 10 * MB ? 2 : 1) + ' MB';
+  const bar = (label, v, lim) => { if (v == null) return ''; const p = Math.min(100, v * 100 / lim), col = p > 90 ? 'var(--bad)' : p > 70 ? '#e8a317' : 'var(--ok)';
+    return `<div style="margin:10px 0"><div style="display:flex;justify-content:space-between"><b>${label}</b><span>${mb(v)} / ${mb(lim)} (${p.toFixed(1)}%)</span></div><div style="background:var(--c2);border-radius:99px;height:12px;margin-top:4px"><div style="width:${p}%;background:${col};height:12px;border-radius:99px"></div></div></div>`; };
+  const p = d.db_bytes * 100 / LIM.db;
+  box.innerHTML = `<b>💾 ${lang === 'ar' ? 'حجم قاعدة البيانات (الباقة المجانية)' : 'Database size (free plan)'}</b>
+    ${bar(lang === 'ar' ? 'قاعدة البيانات' : 'Database', d.db_bytes, LIM.db)}${bar(lang === 'ar' ? 'ملفات وصور' : 'File storage', d.storage_bytes, LIM.st)}
+    ${p > 70 ? `<div class="tag off" style="display:block;margin:6px 0;padding:8px">⚠️ ${lang === 'ar' ? 'المساحة قربت تخلص. خد نسخة احتياطية وأرشف البيانات القديمة أو رقّي الباقة.' : 'Space is running low. Back up and archive old data, or upgrade.'}</div>` : `<div style="color:var(--mu);font-size:13px">${lang === 'ar' ? 'المساحة كويسة.' : 'Plenty of space.'}</div>`}
+    <div style="color:var(--mu);font-size:13px;margin:6px 0">${lang === 'ar' ? 'الفواتير' : 'Sales'}: ${d.sales_total} · ${lang === 'ar' ? 'طلبات QR' : 'QR orders'}: ${d.orders_total}</div>
+    <div class="tw"><table><thead><tr><th>${lang === 'ar' ? 'الجدول' : 'Table'}</th><th>${lang === 'ar' ? 'الحجم' : 'Size'}</th><th>${lang === 'ar' ? 'عدد الصفوف' : 'Rows'}</th></tr></thead><tbody>${(d.tables || []).slice(0, 10).map(x => `<tr><td dir="ltr">${esc(x.name)}</td><td>${mb(x.bytes)}</td><td>${nf(x.rows)}</td></tr>`).join('')}</tbody></table></div>
+    <small style="color:var(--mu)">${lang === 'ar' ? 'حدود الباقة المجانية تقريبية (500 ميجا قاعدة / 1 جيجا ملفات) وممكن تتغيّر؛ راجع Supabase للتأكيد.' : 'Free-plan limits are approximate and may change; confirm in Supabase.'}</small>`;
+}
 async function pageSettings(){
   const {data} = await sb.from('app_settings').select('*');
   const dl = (data||[]).find(x => x.key==='default_language');
@@ -326,7 +365,11 @@ async function pageSettings(){
     <div class="fl"><label>${t('my_language')}</label><select id="ml"><option value="ar">العربية</option><option value="en">English</option></select></div>
     <div class="fl"><label>${t('theme')}</label><select id="thm"><option value="light">${t('theme_light')}</option><option value="dark">${t('theme_dark')}</option><option value="auto">${t('theme_auto')}</option></select></div>
     <div class="fl"><label>${t('default_language')}</label><select id="dl" ${canSet?'':'disabled'}><option value="ar">العربية</option><option value="en">English</option></select></div>
-    <div class="fl"><label>${t('currency')}</label><input value="${esc(cur ? cur.value : 'EGP')}" disabled></div></div>`;
+    <div class="fl"><label>${t('currency')}</label><input value="${esc(cur ? cur.value : 'EGP')}" disabled></div>
+    <div class="fl"><label>🎨 ${lang === 'ar' ? 'لون التطبيق' : 'Accent color'}</label><div style="display:flex;gap:10px;flex-wrap:wrap" id="acc">${Object.entries(ACCENTS).map(([k, a]) => `<button type="button" data-ac="${k}" title="${lang === 'ar' ? a.n : a.e}" style="width:38px;height:38px;border-radius:50%;border:3px solid ${accentKey() === k ? 'var(--tx)' : 'transparent'};background:${a.l[0]};cursor:pointer"></button>`).join('')}</div></div></div>
+    ${canSet ? `<div id="dbu" class="card" style="max-width:720px;margin-top:14px">…</div>` : ''}`;
+  document.querySelectorAll('#acc [data-ac]').forEach(b => b.onclick = () => { setAccent(b.dataset.ac); document.querySelectorAll('#acc [data-ac]').forEach(x => x.style.borderColor = x === b ? 'var(--tx)' : 'transparent'); });
+  if (canSet) dbUsage();
   $('#ml').value = lang; $('#ml').onchange = e => setLang(e.target.value);
   $('#thm').value = themeMode(); $('#thm').onchange = e => setTheme(e.target.value);
   $('#dl').value = dl ? dl.value : 'ar';

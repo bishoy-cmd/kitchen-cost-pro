@@ -202,26 +202,86 @@ function receiptText(s, lines){
 }
 
 /* ---------- الكاشير ---------- */
-let posBranch = null, cart = {}, posMenu = [], posKey = null, posQ = '', posDisc = '', posReason = '', posMethod = 'cash', posRef = '', posCash = '', posCat = '';
+let posShift = null, shiftOk = true, posBranch = null, cart = {}, posMenu = [], posKey = null, posQ = '', posDisc = '', posReason = '', posMethod = 'cash', posRef = '', posCash = '', posCat = '';
 let posKit = (() => { try { return localStorage.getItem('kcp_poskit') === '1'; } catch (e) { return false; } })(), posType = 'pickup', posInfo = {table: '', name: '', phone: '', addr: ''};
 const heldKey = () => 'kcp_held_' + posBranch;
 const heldGet = () => { try { return JSON.parse(localStorage.getItem(heldKey()) || '[]'); } catch (e) { return []; } };
 const heldSet = a => { try { localStorage.setItem(heldKey(), JSON.stringify(a)); } catch (e) {} };
+
+const posDelOnline = () => posKit && has('page.orders') && posType === 'delivery';
+/* ================= أوفلاين: البيع يكمّل ويتحفظ على الجهاز ويترفع لما النت يرجع ================= */
+const OFFQ = 'kcp_offq', OFFF = 'kcp_offfail';
+const offGet = k => { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch (e) { return []; } };
+const offSet = (k, a) => { try { localStorage.setItem(k, JSON.stringify(a)); } catch (e) {} };
+const isNetErr = m => /fetch|network|timeout|load failed|offline|abort/i.test(m || '');
+let offBusy = false;
+function offBadge() {
+  let b = document.getElementById('offB'); const q = offGet(OFFQ).length, f = offGet(OFFF).length, off = !navigator.onLine;
+  if (!off && !q && !f) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement('div'); b.id = 'offB'; b.style.cssText = 'position:fixed;top:0;inset-inline:0;z-index:60;text-align:center;padding:6px 10px;font-weight:700;font-size:14px;cursor:pointer;color:#fff'; document.body.appendChild(b); b.onclick = () => { if (offGet(OFFF).length) offFailModal(); else offSync(); }; }
+  b.style.background = f ? '#b91c1c' : off ? '#b45309' : '#0369a1';
+  b.textContent = f ? `⚠️ ${f} ${L('فاتورة فشل تسجيلها — اضغط للمراجعة', 'sales failed to post — tap to review')}` : off ? `📴 ${L('مفيش إنترنت — البيع شغّال وبيتحفظ على الجهاز', 'No internet — selling continues and is saved on this device')}${q ? ` (${q} ${L('مستنية', 'pending')})` : ''}` : `🔄 ${L('بنرفع', 'Uploading')} ${q} ${L('فاتورة محفوظة…', 'saved sales…')}`;
+}
+function offFailModal() {
+  const f = offGet(OFFF);
+  const o = openModal(`<h3>⚠️ ${L('فواتير اتباعت للزبون بس السيستم رفض تسجيلها', 'Sales given to customers but rejected by the system')}</h3><p style="color:var(--mu)">${L('غالباً الصنف خلص من المخزون. سجّلها يدوياً بعد ما تظبط المخزون، وبعدين احذفها من هنا.', 'Usually stock ran out. Re-enter them after fixing stock, then remove them here.')}</p>
+    ${f.map((e, i) => `<div class="card" style="margin:6px 0"><b>${new Date(e.ts).toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-GB')} — ${money(e.total)}</b><div style="font-size:.9em">${esc((e.names || []).join('، '))}</div><div style="color:var(--bad);font-size:.85em">${esc(sErr(e.err))}</div><button class="btn s g" data-x="${i}">🗑 ${L('حذف', 'Remove')}</button></div>`).join('') || '—'}
+    <div class="bar"><button class="btn g" id="of_c">${t('close')}</button></div>`);
+  o.querySelector('#of_c').onclick = () => o.remove();
+  o.querySelectorAll('[data-x]').forEach(b => b.onclick = () => { const a = offGet(OFFF); a.splice(Number(b.dataset.x), 1); offSet(OFFF, a); o.remove(); offBadge(); if (a.length) offFailModal(); });
+}
+async function offSync() {
+  if (offBusy || !navigator.onLine || typeof sb === 'undefined') return;
+  const q = offGet(OFFQ); if (!q.length) { offBadge(); return; }
+  offBusy = true; let ok = 0;
+  for (const e of q) {
+    const {error} = await sb.rpc('sale_create', {p_branch: e.branch, p_lines: e.lines, p_method: e.method, p_discount: e.disc, p_reason: e.reason, p_cash: e.cash, p_key: e.key, p_ref: e.ref});
+    if (error) {
+      if (isNetErr(error.message)) break;
+      const f = offGet(OFFF); f.push({...e, err: error.message}); offSet(OFFF, f); offSet(OFFQ, offGet(OFFQ).filter(x => x.key !== e.key)); continue;
+    }
+    offSet(OFFQ, offGet(OFFQ).filter(x => x.key !== e.key)); ok++;
+  }
+  offBusy = false; offBadge();
+  if (ok) toast(`✅ ${L('اترفعت', 'Uploaded')} ${ok} ${L('فاتورة كانت محفوظة على الجهاز', 'saved sales')}`);
+}
+window.addEventListener('online', () => { offBadge(); setTimeout(offSync, 800); });
+window.addEventListener('offline', offBadge);
+setInterval(() => { if (navigator.onLine && offGet(OFFQ).length) offSync(); }, 20000);
+setTimeout(() => { offBadge(); offSync(); }, 1500);
+async function posOfflineSave(args, total) {
+  const names = args.p_lines.map(l => { const r = posMenu.find(m => m.recipe_id === (l.recipe_id || ('c:' + l.combo_id))); return (r ? mname(r) : '') + ' × ' + l.qty; });
+  const q = offGet(OFFQ); q.push({key: args.p_key, branch: args.p_branch, lines: args.p_lines, method: args.p_method, disc: args.p_discount, reason: args.p_reason, cash: args.p_cash, ref: args.p_ref, ts: Date.now(), total, names});
+  offSet(OFFQ, q); offBadge();
+  const o = openModal(`<div class="rc" id="rcpt"><h3>${t('app_name')}</h3><div style="text-align:center;color:var(--mu)">${esc(brName(args.p_branch))}</div>
+    <div class="ln"><span>${t('time')}</span><span>${new Date().toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-GB')}</span></div><div class="ln"><span>${t('cashier')}</span><span>${esc(me.full_name)}</span></div>
+    ${names.map(n => `<div class="ln"><span>${esc(n)}</span></div>`).join('')}
+    <div class="ln"><b>${t('total')}</b><b class="big">${money(total)}</b></div><div class="ln"><span>${t('pay_method')}</span><span>${payLbl(args.p_method)}</span></div>
+    <div style="text-align:center;color:var(--mu);font-size:12px">${L('إيصال مؤقت — الفاتورة الرسمية بتتسجّل لما النت يرجع', 'Temporary receipt — the official invoice posts when internet returns')}</div></div>
+    <div class="bar" style="margin-top:12px"><div class="tag org" style="flex:1">📴 ${L('اتحفظت على الجهاز', 'Saved on this device')}</div><button class="btn" id="rP">🖨️ ${t('print')}</button><button class="btn g" id="rN">${t('new_sale')}</button></div>`);
+  o.querySelector('#rP').onclick = () => window.print(); o.querySelector('#rN').onclick = () => o.remove();
+}
 async function pagePOS(){
   const brs = REF.branches.filter(b => b.is_active);
   if (!brs.length) return $('#content').innerHTML = `<div class="card">${t('no_branch')}</div>`;
   if (!brs.some(b => b.id === posBranch)) { posBranch = brs[0].id; cart = {}; posKey = null; }
-  const {data, error} = await sb.rpc('pos_menu', {p_branch: posBranch});
-  if (error) return $('#content').innerHTML = `<div class="card">${esc(sErr(error.message))}</div>`;
-  posMenu = data || [];
-  const cbr = await sb.rpc('pos_combos', {p_branch: posBranch});
+  const mk = 'kcp_posmenu_' + posBranch; let cached = false, data, error;
+  try { ({data, error} = navigator.onLine ? await sb.rpc('pos_menu', {p_branch: posBranch}) : {error: {message: 'offline'}}); } catch (e) { error = {message: 'fetch ' + e.message}; }
+  if (error) {
+    let c = null; try { c = JSON.parse(localStorage.getItem(mk) || 'null'); } catch (e) {}
+    if (isNetErr(error.message) && c) { posMenu = c; cached = true; } else return $('#content').innerHTML = `<div class="card">${esc(sErr(error.message))}</div>`;
+  } else posMenu = data || [];
+  const cbr = cached ? {error: true} : await sb.rpc('pos_combos', {p_branch: posBranch});
   if (!cbr.error) posMenu = (cbr.data || []).map(c => ({recipe_id: 'c:' + c.combo_id, code: c.code, name_ar: c.name_ar, name_en: c.name_en, emoji: c.emoji || '🎁', image_url: null, price: c.price, capacity: c.capacity, category: L('🎁 كومبو', '🎁 Combos'), isCombo: true})).concat(posMenu);
+  if (!cached) { try { localStorage.setItem(mk, JSON.stringify(posMenu)); } catch (e) {} }
   const d0 = new Date(); d0.setHours(0,0,0,0);
-  const {data: td} = await sb.from('sales').select('total,created_at').eq('branch_id', posBranch).gte('created_at', d0.toISOString());
-  const tally = td || [];
+  let tally = []; let shift = null;
+  if (!cached) { try { const {data: td} = await sb.from('sales').select('total,created_at').eq('branch_id', posBranch).gte('created_at', d0.toISOString()); tally = td || []; const sh = await sb.rpc('shift_current', {p_branch: posBranch}); shift = sh.data || null; shiftOk = !sh.error; } catch (e) {} }
+  posShift = shift;
   $('#content').innerHTML = `<div class="bar"><h1>🛒 ${t('pos')}</h1>
     ${brs.length > 1 ? `<select id="pb" style="max-width:220px">${brs.map(b => `<option value="${b.id}" ${b.id===posBranch?'selected':''}>${esc(nm(b))}</option>`).join('')}</select>` : `<span class="tag">${esc(nm(brs[0]))}</span>`}
     <span class="tag blue">${t('today_tally')}: ${tally.length} ${t('invoices')} · ${money(tally.reduce((a, x) => a + num(x.total), 0))}</span>
+    ${cached ? `<span class="tag org">📴 ${L('نسخة المنيو المحفوظة', 'Saved menu')}</span>` : shift ? `<span class="tag">🟢 ${L('وردية مفتوحة', 'Shift open')} ${tmOnly(shift.opened_at)} · ${L('عهدة', 'float')} ${money(shift.opening_cash)}</span>` : shiftOk ? `<button class="btn" id="pOpen" style="background:#16a34a">🟢 ${L('فتح وردية', 'Open shift')}</button>` : ''}
     <button class="btn g" id="pRet">↩️ ${t('return_exchange')}</button><button class="btn g" id="pHeld">⏸️ ${t('held')} (${heldGet().length})</button><button class="btn g" id="pClose">🔒 ${t('close_shift')}</button></div>
     <div class="pos"><div><input id="pQ" placeholder="${t('pos_search')}  ( / )" value="${esc(posQ)}"><div class="chips" id="pCats"></div><div class="pgrid" id="pGrid"></div><p style="color:var(--mu);font-size:12px">${t('kb_hint')}</p></div>
     <div class="card cartp" id="cartP"></div></div>`;
@@ -229,6 +289,7 @@ async function pagePOS(){
   $('#pRet').onclick = () => openReturn();
   $('#pHeld').onclick = openHeld;
   $('#pClose').onclick = () => openClose(posBranch);
+  if ($('#pOpen')) $('#pOpen').onclick = () => openShift(posBranch);
   $('#pQ').oninput = e => { posQ = e.target.value; drawGrid(); };
   drawCats(); drawGrid(); drawCart(); bindKeys();
 }
@@ -287,7 +348,7 @@ function drawCart(){
     ${canDisc ? `<div class="fl"><label>${t('discount')}</label><input id="cD" type="number" min="0" step="any" value="${esc(posDisc)}"></div>
       ${disc > 0 ? `<div class="fl"><label>${t('discount_reason')} *</label><input id="cR" value="${esc(posReason)}"></div>` : ''}` : ''}
     <div class="row2"><span>${t('total')}</span><span class="big">${money(total)}</span></div>
-    <div class="pay" style="flex-wrap:wrap">${PAYM.map(([k, i, a, e]) => `<label style="min-width:30%"><input type="radio" name="pm" value="${k}" ${posMethod === k ? 'checked' : ''}><span>${i} ${lang === 'ar' ? a : e}</span></label>`).join('')}</div>
+    <div class="pay" style="flex-wrap:wrap">${posDelOnline() ? `<small style="display:block;width:100%;color:var(--mu)">${L('التوصيل بيتدفع أونلاين بس (بدون كاش)', 'Delivery is paid online only (no cash)')}</small>` : ''}${PAYM.filter(p => !posDelOnline() || !['cash', 'card'].includes(p[0])).map(([k, i, a, e]) => `<label style="min-width:30%"><input type="radio" name="pm" value="${k}" ${posMethod === k ? 'checked' : ''}><span>${i} ${lang === 'ar' ? a : e}</span></label>`).join('')}</div>
     ${['instapay', 'wallet', 'fawry'].includes(posMethod) ? `<div class="fl"><label>${posMethod === 'wallet' ? L('اسم المحفظة ورقم العملية (فودافون كاش / اتصالات كاش / اورنج / WE)', 'Wallet name & transaction no.') : L('رقم العملية / المرجع (اختياري)', 'Transaction / reference no. (optional)')}</label><input id="cRef" value="${esc(posRef)}" maxlength="60"></div>
       <p style="color:var(--mu);font-size:12px;margin:0 0 6px">${L('اتأكد إن المبلغ وصل على الحساب/المحفظة قبل ما تأكد البيع.', 'Confirm the money arrived before confirming the sale.')}</p>` : ''}
     ${posMethod === 'cash' ? `<div class="fl"><label>${t('cash_received')}</label><input id="cC" type="number" min="0" step="any" value="${esc(posCash)}">
@@ -320,10 +381,16 @@ async function checkout(total, disc){
   if (disc > 0 && !posReason.trim()) return toast(t('err_s_discreason'), true);
   if (posMethod === 'cash' && posCash !== '' && num(posCash) < total) return toast(t('err_s_cash'), true);
   if (posKit && has('page.orders') && posType === 'delivery' && (posInfo.name.trim().length < 2 || posInfo.phone.trim().length < 8 || posInfo.addr.trim().length < 5)) return toast(L('اكتب اسم وموبايل وعنوان الزبون للتوصيل', 'Enter the customer name, phone and address for delivery'), true);
+  if (posDelOnline() && ['cash', 'card'].includes(posMethod)) return toast(L('التوصيل بيتدفع أونلاين بس: اختار إنستا باي أو محفظة أو فوري', 'Delivery is paid online only: choose InstaPay, wallet or Fawry'), true);
   const btn = $('#cGo'); btn.disabled = true;
   posKey = posKey || uuid();
-  const {data, error} = await sb.rpc('sale_create', {p_branch: posBranch, p_lines: lines, p_method: posMethod, p_discount: disc,
-    p_reason: disc > 0 ? posReason.trim() : null, p_cash: posMethod === 'cash' && posCash !== '' ? num(posCash) : null, p_key: posKey, p_ref: ['instapay', 'wallet', 'fawry'].includes(posMethod) ? (posRef.trim() || null) : null});
+  const sargs = {p_branch: posBranch, p_lines: lines, p_method: posMethod, p_discount: disc,
+    p_reason: disc > 0 ? posReason.trim() : null, p_cash: posMethod === 'cash' && posCash !== '' ? num(posCash) : null, p_key: posKey, p_ref: ['instapay', 'wallet', 'fawry'].includes(posMethod) ? (posRef.trim() || null) : null};
+  let sres; try { sres = navigator.onLine ? await sb.rpc('sale_create', sargs) : {error: {message: 'offline'}}; } catch (e) { sres = {error: {message: 'fetch ' + e.message}}; }
+  const {data, error} = sres;
+  if (error && isNetErr(error.message) && !(posKit && has('page.orders') && posType === 'delivery')) {
+    cart = {}; posDisc = ''; posReason = ''; posCash = ''; posRef = ''; posKey = null; await posOfflineSave(sargs, total); pagePOS(); return;
+  }
   if (error) {
     toast(sErr(error.message), true);
     if (!/fetch|network|timeout/i.test(error.message)) posKey = null;   // خطأ نهائي: مفتاح جديد للمحاولة القادمة
@@ -372,6 +439,15 @@ function openHeld(){
   });
 }
 
+/* فتح وردية: عهدة الدرج */
+function openShift(branch) {
+  const o = openModal(`<h3>🟢 ${L('فتح وردية', 'Open shift')} — ${esc(brName(branch))}</h3><p style="color:var(--mu)">${L('اكتب الفلوس اللي في الدرج أول الوردية (العهدة). هتتحسب في الجرد وقت الإغلاق.', 'Enter the cash in the drawer at the start (float). It is included when you close.')}</p>
+    <div class="fl"><label>${L('عهدة الدرج', 'Opening cash')}</label><input id="os_n" type="number" min="0" step="any" value="0" autofocus></div>
+    <div class="bar"><button class="btn" id="os_go">${L('فتح الوردية', 'Open shift')}</button><button class="btn g" id="os_x">${t('close')}</button></div>`);
+  o.querySelector('#os_x').onclick = () => o.remove();
+  o.querySelector('#os_go').onclick = async () => { const v = o.querySelector('#os_n').value; if (v === '' || num(v) < 0) return toast(L('اكتب العهدة', 'Enter the float'), true);
+    const {error} = await srpc('shift_open', {p_branch: branch, p_opening: num(v)}, null); if (error) return; o.remove(); toast('🟢 ' + L('الوردية اتفتحت', 'Shift opened')); pagePOS(); };
+}
 /* إغلاق الوردية: جرد أعمى للدرج ثم مقارنة النظام */
 function openClose(branch){
   const o = openModal(`<h3>🔒 ${t('close_shift')} — ${esc(brName(branch))}</h3><p style="color:var(--mu)">${t('shift_blind')}</p>
@@ -387,10 +463,16 @@ function openClose(branch){
     if (error) { o.querySelector('#cc_go').disabled = false; return; }
     const d = num(data.diff); const tag = d === 0 ? `<span class="tag">${t('balanced')}</span>` : d < 0 ? `<span class="tag red">${t('short_')} ${money(-d)}</span>` : `<span class="tag org">${t('over_')} ${money(d)}</span>`;
     o.innerHTML = `<div class="md"><h3>✅ ${t('shift_done')}</h3>
-      <div class="kv"><span>${t('expected_cash')}</span><b>${money(data.expected_cash)}</b></div><div class="kv"><span>${t('counted_cash')}</span><b>${money(data.counted_cash)}</b></div>
+      ${num(data.opening_cash) ? `<div class="kv"><span>${L('عهدة أول الوردية', 'Opening float')}</span><b>${money(data.opening_cash)}</b></div>` : ''}<div class="kv"><span>${t('expected_cash')}</span><b>${money(data.expected_cash)}</b></div><div class="kv"><span>${t('counted_cash')}</span><b>${money(data.counted_cash)}</b></div>
       <div class="kv"><span>${t('diff')}</span><b>${tag}</b></div><div class="kv"><span>💳 ${L('إلكتروني (كارت / إنستا باي / محافظ)', 'Electronic (card / InstaPay / wallets)')}</span><b>${money(data.card_total)}</b></div>
       <div class="kv"><span>${t('invoices')} / ${t('returned')}</span><b>${data.sales_count} / ${data.returns_count}</b></div>
-      <div class="bar" style="margin-top:10px"><button class="btn g" id="cs_w">💬 ${t('whatsapp')}</button><button class="btn" id="cs_x">${t('close')}</button></div></div>`;
+      <div class="bar" style="margin-top:10px"><button class="btn g" id="cs_p">🖨️ ${t('print')}</button><button class="btn g" id="cs_w">💬 ${t('whatsapp')}</button><button class="btn" id="cs_x">${t('close')}</button></div></div>`;
+    o.querySelector('#cs_p').onclick = () => { if (typeof kcpPrint !== 'function') return window.print();
+      kcpPrint(`<h2>${esc(t('app_name'))}</h2><h1>${L('تقفيل وردية', 'Shift closing')}</h1><div class="c">${esc(brName(branch))}</div><div class="c">${new Date(data.from).toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-GB')} → ${new Date(data.to).toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-GB')}</div><div class="s"></div>
+        <div class="r"><span>${t('cashier')}</span><span>${esc(me.full_name)}</span></div>${num(data.opening_cash) ? `<div class="r"><span>${L('العهدة', 'Float')}</span><span>${money(data.opening_cash)}</span></div>` : ''}
+        <div class="r"><span>${t('invoices')}</span><span>${data.sales_count}</span></div><div class="r"><span>${t('returned')}</span><span>${data.returns_count}</span></div><div class="s"></div>
+        <div class="r"><span>${t('expected_cash')}</span><b>${money(data.expected_cash)}</b></div><div class="r"><span>${t('counted_cash')}</span><b>${money(data.counted_cash)}</b></div><div class="r"><span>${t('diff')}</span><b>${money(data.diff)}</b></div><div class="s"></div>
+        <div class="r"><span>💳 ${L('إلكتروني', 'Electronic')}</span><b>${money(data.card_total)}</b></div><div class="s"></div><div class="c">${L('توقيع الكاشير', 'Cashier signature')}: ________</div>`); };
     o.querySelector('#cs_x').onclick = () => { o.remove(); route(); };
     o.querySelector('#cs_w').onclick = () => waModal(`🔒 ${t('shift_done')} — ${brName(branch)}\n${df(data.to)}\n${t('invoices')}: ${data.sales_count} · ${t('returned')}: ${data.returns_count}\n${t('expected_cash')}: ${money(data.expected_cash)}\n${t('counted_cash')}: ${money(data.counted_cash)}\n${t('diff')}: ${money(data.diff)}\n💳 ${t('card')}: ${money(data.card_total)}`, false);
   };

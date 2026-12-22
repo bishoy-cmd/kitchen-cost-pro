@@ -61,6 +61,7 @@ textarea,input[type=text]{width:100%;border:1px solid var(--bd);background:var(-
 .tcard{display:flex;gap:14px;align-items:center;width:100%;text-align:start;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:16px;padding:16px;margin-bottom:12px;font-size:16px;cursor:pointer;box-shadow:var(--sh);font-family:inherit}
 .tcard:active{transform:scale(.98)}.tcard small{color:var(--mu);font-size:13px}
 .lb{display:block;font-size:13px;color:var(--mu);margin:8px 0 3px}
+.strs{display:flex;gap:6px;margin:6px 0 12px;justify-content:center}.stb{font-size:34px;line-height:1;background:none;border:0;color:var(--bd);cursor:pointer;padding:2px 4px}.stb.on{color:#f59e0b}
 .pm{display:flex;flex-direction:column;gap:6px}.pm label{border:1px solid var(--bd);background:var(--card);border-radius:12px;padding:11px 12px;cursor:pointer;font-size:14px;display:flex;gap:8px;align-items:center}.pm label.on{border-color:var(--pri);background:#0a7a5a14;font-weight:700}
 .payb{background:#e8a31718;border:1px solid #e8a317;border-radius:12px;padding:10px 12px;margin-top:10px}.okb{background:#0a7a5a18;border:1px solid var(--ok);color:var(--ok);border-radius:12px;padding:10px 12px;margin-top:10px;font-weight:700}
 </style>
@@ -79,7 +80,9 @@ const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xx
 let device = ls.get('kcp_dev'); if (!device) { device = uuid(); ls.set('kcp_dev', device); }
 let lang = ls.get('kcp_lang') || (/^ar/i.test(navigator.language || 'ar') ? 'ar' : 'en');
 const T = {
- ar:{menu:'المنيو',orders:'طلباتي',pay:'طرق الدفع',search:'ابحث عن وجبة…',all:'الكل',soldout:'نفد',cart:'راجع طلبك',total:'الإجمالي',subtotal:'ثمن الأصناف',fee:'رسوم التوصيل',send:'ابعت الطلب',sending:'جاري الإرسال…',note:'ملاحظات على الطلب (اختياري)',lnote:'ملاحظة على الصنف (مثلاً: من غير بصل)',
+ ar:{rate_btn:'⭐ قيّم تجربتك',rate_title:'رأيك يهمنا',rate_overall:'تقييمك للطلب',rate_courier:'تقييمك للمندوب',rate_comment:'تعليق (اختياري)',rate_send:'ابعت التقييم',rate_thanks:'شكراً على تقييمك 💚',rate_need:'اختار عدد النجوم الأول',rate_yours:'تقييمك',
+  courier:'المندوب',call:'اتصل',v_delivered:'اتسلّم — بالهنا والشفا 😋',v_failed:'تعذّر التوصيل — كلّم المطعم',e_paydel:'اختار وسيلة دفع أونلاين الأول (التوصيل مفيهوش دفع كاش)',e_payonline:'التوصيل بيتدفع أونلاين بس. اختار وسيلة دفع.',
+  menu:'المنيو',orders:'طلباتي',pay:'طرق الدفع',search:'ابحث عن وجبة…',all:'الكل',soldout:'نفد',cart:'راجع طلبك',total:'الإجمالي',subtotal:'ثمن الأصناف',fee:'رسوم التوصيل',send:'ابعت الطلب',sending:'جاري الإرسال…',note:'ملاحظات على الطلب (اختياري)',lnote:'ملاحظة على الصنف (مثلاً: من غير بصل)',
   how:'إزاي هتستلم طلبك؟',t_pickup:'استلام من المطعم',t_delivery:'توصيل لحد البيت',t_dine_in:'أكل في المطعم',t_pickup_d:'تيجي تاخده بنفسك',t_delivery_d:'نوصّله على عنوانك',t_dine_in_d:'اختار رقم ترابيزتك',change:'تغيير',tablewhich:'رقم الترابيزة',choosetable:'اختار الترابيزة',
   name:'الاسم',phone:'رقم الموبايل',address:'العنوان بالتفصيل',area:'المنطقة',choosearea:'اختار المنطقة',min:'الحد الأدنى للتوصيل',
   s_pending:'مستني تأكيد الكاشير',s_confirmed:'الكاشير أكّد طلبك',s_received:'المطبخ استلم طلبك',s_preparing:'بيتحضّر دلوقتي 👨‍🍳',s_ready:'جاهز! 🎉',s_served:'اتقدّم 😋',s_rejected:'الطلب مرفوض',s_cancelled:'الطلب ملغي',
@@ -87,7 +90,7 @@ const T = {
   d_pending:'لسه الكاشير ما أكدش. الطلب مش هيدخل المطبخ إلا بعد التأكيد.',d_confirmed:'طلبك اتأكد وبيدخل المطبخ.',d_received:'المطبخ شاف طلبك وهيبدأ فيه.',d_preparing:'الشيف شغال على طلبك.',d_ready:'طلبك جاهز.',d_served:'بالهنا والشفا!',
   st1:'أُرسل',st2:'تأكيد',st3:'تحضير',st4:'جاهز',st5_dine_in:'تقديم',st5_pickup:'استلام',st5_delivery:'توصيل',
   reason:'السبب',cancel:'إلغاء الطلب',cancelq:'تأكيد إلغاء الطلب؟',waiter:'🙋 نادي الويتر',called:'تم إبلاغ الكاشير ✅',noorders:'لسه ما طلبتش حاجة. اختار من المنيو وابعت طلبك.',
-  paytitle:'الدفع',paywhen_dine_in:'ادفع قبل ما الأكل يتقدّم لك.',paywhen_pickup:'ادفع قبل ما تستلم طلبك.',paywhen_delivery:'ادفع أونلاين قبل التوصيل، أو كاش للمندوب عند الاستلام.',
+  paytitle:'الدفع',paywhen_dine_in:'ادفع قبل ما الأكل يتقدّم لك.',paywhen_pickup:'ادفع قبل ما تستلم طلبك.',paywhen_delivery:'التوصيل بيتدفع أونلاين قبل ما الطلب يخرج (مفيش دفع كاش للمندوب).',
   m_cash:'كاش',m_cash_dine_in:'ادفع كاش للكاشير',m_cash_pickup:'ادفع كاش عند الاستلام',m_cash_delivery:'كاش للمندوب عند الاستلام',m_card:'فيزا / كارت',m_card_d:'على ماكينة الكاشير',
   paybox:'المطلوب دفعه',paid_ok:'✔ تم الدفع',notpaid:'لسه ما اتدفعش',paid_q:'دفعت أونلاين؟ بلّغ الكاشير',how_pay:'اختار طريقة الدفع',paynote:'مفيش دفع بيتأكد تلقائيًا؛ الكاشير بيتأكد من وصول المبلغ.',
   copy:'نسخ',copied:'اتنسخ ✔',open:'فتح لينك الدفع',ref:'رقم العملية (اختياري)',notify:'أنا دفعت',notified:'اتبلغ الكاشير، هيتأكد من الدفع.',intent:'طريقة الدفع اللي اخترتها',
@@ -95,7 +98,9 @@ const T = {
   e_many:'عندك طلبات كتير مستنية. استنى الكاشير يأكدها.',e_wait:'استنى لحظة وجرّب تاني.',e_busy:'الكاشير مشغول دلوقتي، اطلب منه مباشرة.',e_na:'صنف من اللي طلبته مش متاح دلوقتي. حدّث الصفحة.',e_x:'حصلت مشكلة. جرّب تاني.',
   e_name:'اكتب اسمك',e_phone:'اكتب رقم موبايل صحيح',e_addr:'اكتب العنوان بالتفصيل',e_area:'اختار المنطقة',e_table:'اختار رقم الترابيزة',e_min:'الطلب أقل من الحد الأدنى للتوصيل',e_type:'اختار طريقة الاستلام',
   b_new:'جديد',b_spicy:'حار',b_vegan:'نباتي',b_popular:'الأكثر طلبًا',b_chef:'اختيار الشيف',allergens:'⚠️ حساسية: ',egp:'ج.م',items:'صنف'},
- en:{menu:'Menu',orders:'My orders',pay:'Payment',search:'Search for a meal…',all:'All',soldout:'Sold out',cart:'Review order',total:'Total',subtotal:'Items',fee:'Delivery fee',send:'Send order',sending:'Sending…',note:'Order notes (optional)',lnote:'Item note (e.g. no onions)',
+ en:{rate_btn:'⭐ Rate your experience',rate_title:'We value your feedback',rate_overall:'Rate your order',rate_courier:'Rate the courier',rate_comment:'Comment (optional)',rate_send:'Send rating',rate_thanks:'Thanks for your rating 💚',rate_need:'Choose the stars first',rate_yours:'Your rating',
+  courier:'Courier',call:'Call',v_delivered:'Delivered — enjoy 😋',v_failed:'Delivery failed — please contact the restaurant',e_paydel:'Choose an online payment method first (no cash on delivery)',e_payonline:'Delivery is paid online only. Choose a payment method.',
+  menu:'Menu',orders:'My orders',pay:'Payment',search:'Search for a meal…',all:'All',soldout:'Sold out',cart:'Review order',total:'Total',subtotal:'Items',fee:'Delivery fee',send:'Send order',sending:'Sending…',note:'Order notes (optional)',lnote:'Item note (e.g. no onions)',
   how:'How would you like your order?',t_pickup:'Pick up from the restaurant',t_delivery:'Delivery to your door',t_dine_in:'Eat in the restaurant',t_pickup_d:'Come and collect it',t_delivery_d:'We bring it to your address',t_dine_in_d:'Choose your table number',change:'Change',tablewhich:'Table number',choosetable:'Choose your table',
   name:'Name',phone:'Mobile number',address:'Full address',area:'Area',choosearea:'Choose your area',min:'Minimum delivery order',
   s_pending:'Waiting for cashier confirmation',s_confirmed:'Cashier confirmed',s_received:'Kitchen received it',s_preparing:'Being prepared 👨‍🍳',s_ready:'Ready! 🎉',s_served:'Served 😋',s_rejected:'Order rejected',s_cancelled:'Order cancelled',
@@ -103,7 +108,7 @@ const T = {
   d_pending:'The cashier has not confirmed yet. The kitchen only starts after confirmation.',d_confirmed:'Confirmed — heading to the kitchen.',d_received:'The kitchen has seen your order.',d_preparing:'The chef is working on it.',d_ready:'Your order is ready.',d_served:'Enjoy!',
   st1:'Sent',st2:'Confirmed',st3:'Cooking',st4:'Ready',st5_dine_in:'Served',st5_pickup:'Pickup',st5_delivery:'Delivery',
   reason:'Reason',cancel:'Cancel order',cancelq:'Cancel this order?',waiter:'🙋 Call waiter',called:'The cashier was notified ✅',noorders:'No orders yet. Pick from the menu and send your order.',
-  paytitle:'Payment',paywhen_dine_in:'Pay before your food is served.',paywhen_pickup:'Pay before you collect your order.',paywhen_delivery:'Pay online before delivery, or cash to the rider on arrival.',
+  paytitle:'Payment',paywhen_dine_in:'Pay before your food is served.',paywhen_pickup:'Pay before you collect your order.',paywhen_delivery:'Delivery is paid online before it leaves (no cash to the rider).',
   m_cash:'Cash',m_cash_dine_in:'Pay cash to the cashier',m_cash_pickup:'Pay cash on pickup',m_cash_delivery:'Cash to the rider on arrival',m_card:'Card',m_card_d:'On the cashier terminal',
   paybox:'Amount due',paid_ok:'✔ Paid',notpaid:'Not paid yet',paid_q:'Paid online? Tell the cashier',how_pay:'Choose how you will pay',paynote:'Payments are never auto-confirmed; the cashier verifies the money arrived.',
   copy:'Copy',copied:'Copied ✔',open:'Open payment link',ref:'Transaction reference (optional)',notify:'I paid',notified:'The cashier was notified and will verify.',intent:'Your chosen payment method',
@@ -121,7 +126,7 @@ let otype = null, tableNo = '', cust = {name: ls.get('kcp_name') || '', phone: l
 const nm = x => lang === 'ar' ? x.name_ar : (x.name_en || x.name_ar);
 const toast = m => { const d = document.createElement('div'); d.className = 'toast'; d.textContent = m; document.body.appendChild(d); setTimeout(() => d.remove(), 3500); };
 const errMsg = e => { const m = (e && e.message) || ''; if (/Too many pending/i.test(m)) return t('e_many'); if (/Please wait/i.test(m)) return t('e_wait'); if (/Busy/i.test(m)) return t('e_busy'); if (/not available|Duplicate/i.test(m)) return t('e_na'); if (/closed/i.test(m)) return t('closed');
-  if (/Name is required/i.test(m)) return t('e_name'); if (/phone/i.test(m)) return t('e_phone'); if (/address/i.test(m)) return t('e_addr'); if (/area/i.test(m)) return t('e_area'); if (/valid table/i.test(m)) return t('e_table'); if (/minimum/i.test(m)) return t('e_min'); return t('e_x'); };
+  if (/Name is required/i.test(m)) return t('e_name'); if (/phone/i.test(m)) return t('e_phone'); if (/address/i.test(m)) return t('e_addr'); if (/area/i.test(m)) return t('e_area'); if (/valid table/i.test(m)) return t('e_table'); if (/minimum/i.test(m)) return t('e_min'); if (/paid online/i.test(m)) return t('e_payonline'); if (/Already rated/i.test(m)) return t('rate_thanks'); return t('e_x'); };
 async function rpc(fn, args) { const {data, error} = await sb.rpc(fn, args); if (error) throw error; return data; }
 function beep() { try { const c = new (window.AudioContext || window.webkitAudioContext)(); const o = c.createOscillator(), g = c.createGain(); o.connect(g); g.connect(c.destination); o.frequency.value = 880; g.gain.value = .15; o.start(); o.stop(c.currentTime + .18); if (navigator.vibrate) navigator.vibrate(120); } catch (e) {} }
 function safeUrl(v) { return /^(https:\/\/|tel:)/i.test(v) ? v : null; }
@@ -141,7 +146,7 @@ function startPoll() { clearInterval(poll); poll = setInterval(async () => { if 
 const active = () => orders.filter(o => !['rejected','cancelled'].includes(o.status) && !(o.status === 'served' && o.paid));
 const cartCount = () => Object.values(cart).reduce((a, b) => a + b, 0);
 const cartTotal = () => M.items.reduce((s, i) => s + (cart[i.id] || 0) * Number(i.price), 0);
-const stLabel = o => o.status === 'ready' && o.order_type !== 'dine_in' ? t('r_' + o.order_type) : o.status === 'served' && o.order_type !== 'dine_in' ? t('v_' + o.order_type) : t('s_' + o.status);
+const stLabel = o => o.order_type === 'delivery' && o.status === 'served' && o.delivered_at ? t('v_delivered') : o.order_type === 'delivery' && o.status === 'served' && o.delivery_failed ? t('v_failed') : o.status === 'ready' && o.order_type !== 'dine_in' ? t('r_' + o.order_type) : o.status === 'served' && o.order_type !== 'dine_in' ? t('v_' + o.order_type) : t('s_' + o.status);
 
 function render(keep) {
   const sc = keep ? window.scrollY : 0;
@@ -192,7 +197,7 @@ function methodBlock(m, o) { /* تفاصيل وسيلة دفع مختارة */
 }
 function payCard(p) { const u = safeUrl(p.value), isLink = u && /^https:/i.test(u), idx = (M.payments || []).indexOf(p);
   return `<div class="pay"><b>${esc(p.label || p.kind)}</b><div class="v">${esc(p.value.replace(/^tel:/i, ''))}</div>${p.note ? `<small style="color:var(--mu)">${esc(p.note)}</small>` : ''}<div class="acts"><button class="btn s g" data-cp="${idx}">${t('copy')}</button>${isLink ? `<a class="btn s" style="text-decoration:none;text-align:center" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${t('open')}</a>` : ''}</div></div>`; }
-const methodsFor = ty => { const base = [['cash', '💵 ' + t('m_cash_' + ty)]]; if (ty !== 'delivery') base.push(['card', '💳 ' + t('m_card')]);
+const methodsFor = ty => { const base = ty === 'delivery' ? [] : [['cash', '💵 ' + t('m_cash_' + ty)], ['card', '💳 ' + t('m_card')]];
   (M.payments || []).forEach(p => { const k = p.kind === 'transfer' ? 'other' : p.kind; if (!base.some(b => b[0] === k)) base.push([k, esc(p.label || p.kind)]); }); return base; };
 function ordersHtml() {
   const calls = M.mode === 'table' ? `<div class="acts" style="margin-bottom:12px"><button class="btn g s" data-call="waiter" ${called.waiter ? 'disabled' : ''}>${t('waiter')}</button></div>` : '';
@@ -203,6 +208,8 @@ function ordersHtml() {
     <div style="margin-top:8px">${(o.lines || []).map(l => `<div class="row"><span>${esc(l.emoji || '')} ${esc(lang === 'ar' ? l.name_ar : (l.name_en || l.name_ar))} × ${l.qty}</span><span>${money(l.price * l.qty)}</span></div>`).join('')}
       ${Number(o.delivery_fee) > 0 ? `<div class="row"><span>${t('fee')}</span><span>${money(o.delivery_fee)}</span></div>` : ''}<div class="row"><b>${t('total')}</b><b>${money(o.total)}</b></div></div>
     ${o.note ? `<small style="color:var(--mu)">📝 ${esc(o.note)}</small>` : ''}
+    ${!dead && o.order_type === 'delivery' && o.courier_name && ['ready', 'served'].includes(o.status) ? `<div class="msg">🛵 ${t('courier')}: <b>${esc(o.courier_name)}</b>${o.courier_phone ? ` · <a href="tel:${esc(o.courier_phone)}" style="color:var(--prt)">📞 ${t('call')} ${esc(o.courier_phone)}</a>` : ''}</div>` : ''}
+    ${!dead && o.status === 'served' && (o.order_type !== 'delivery' || o.delivered_at) ? (o.stars ? `<div class="okb">${t('rate_thanks')} ${'★'.repeat(o.stars)}${'☆'.repeat(5 - o.stars)}</div>` : `<div class="acts"><button class="btn" data-rate="${o.id}">${t('rate_btn')}</button></div>`) : ''}
     ${dead ? '' : o.paid ? `<div class="okb">${t('paid_ok')}</div>` : `<div class="payb"><b>💳 ${t('paybox')}: ${money(o.total)}</b><div style="font-size:13px;margin:2px 0 6px">${t('paywhen_' + o.order_type)}</div>${methodBlock(m, o)}
       ${claimed ? `<small style="color:var(--ok)">✔ ${t('notified')}</small>` : (['instapay','wallet','fawry','other','transfer'].includes(m) ? `<div class="acts"><button class="btn g s" data-pf="${o.id}">💳 ${t('paid_q')}</button></div>` : '')}</div>`}
     ${o.status === 'pending' ? `<div class="acts"><button class="btn g s" data-cx="${o.id}">${t('cancel')}</button></div>` : ''}</div>`; }).join('');
@@ -210,6 +217,24 @@ function ordersHtml() {
 function payHtml() {
   const ty = otype || 'dine_in';
   return `<div class="msg"><b>${t('paywhen_' + ty)}</b><br>${t('paynote')}</div>${methodsFor(ty).map(([k]) => k === 'cash' || k === 'card' ? methodBlock(k, {order_type: ty}) : '').join('')}${(M.payments || []).map(p => payCard(p)).join('')}`;
+}
+function openRate(id) {
+  const o = orders.find(x => x.id === id); if (!o) return; let st = 0, cs = 0;
+  const stars = (key, cur) => [1, 2, 3, 4, 5].map(n => `<button type="button" class="stb ${n <= cur ? 'on' : ''}" data-${key}="${n}" aria-label="${n}">★</button>`).join('');
+  const draw = () => { const sh = sheet.firstChild; const tx = sh.querySelector('#rc') ? sh.querySelector('#rc').value : '';
+    sh.innerHTML = `<h3 style="margin:0 0 6px">${t('rate_title')}</h3><div style="color:var(--mu);margin-bottom:8px">${TYPES[o.order_type]} #${o.day_no}</div>
+      <b>${t('rate_overall')}</b><div class="strs" id="s1">${stars('s', st)}</div>
+      ${o.order_type === 'delivery' && o.courier_name ? `<b>${t('rate_courier')} — ${esc(o.courier_name)}</b><div class="strs" id="s2">${stars('c', cs)}</div>` : ''}
+      <textarea id="rc" rows="3" maxlength="400" placeholder="${t('rate_comment')}" style="margin:10px 0">${esc(tx)}</textarea>
+      <button class="btn" id="rgo">${t('rate_send')}</button><div style="height:8px"></div><button class="btn g" id="rcl">✕</button>`;
+    sh.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { st = Number(b.dataset.s); draw(); });
+    sh.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { cs = Number(b.dataset.c); draw(); });
+    sh.querySelector('#rcl').onclick = sheetClose;
+    sh.querySelector('#rgo').onclick = async () => { if (!st) return toast(t('rate_need')); const g = sh.querySelector('#rgo'); g.disabled = true;
+      try { await rpc('qr_rate', {p_code: code, p_device: device, p_id: id, p_stars: st, p_courier_stars: cs || null, p_comment: sh.querySelector('#rc').value}); sheetClose(); await loadOrders(); render(true); toast(t('rate_thanks')); }
+      catch (e) { g.disabled = false; toast(errMsg(e)); } };
+  };
+  sheetOpen(''); draw();
 }
 function bind() {
   const q = $('#q'); if (q) q.oninput = e => { qry = e.target.value; const p = e.target.selectionStart; render(true); const n = $('#q'); n.focus(); n.setSelectionRange(p, p); };
@@ -221,11 +246,12 @@ function bind() {
   document.querySelectorAll('[data-cx]').forEach(b => b.onclick = async () => { if (!confirm(t('cancelq'))) return; try { await rpc('qr_cancel', {p_code: code, p_device: device, p_id: b.dataset.cx}); await loadOrders(); render(true); } catch (e) { toast(errMsg(e)); } });
   document.querySelectorAll('[data-cp]').forEach(b => b.onclick = async () => { const v = M.payments[b.dataset.cp].value.replace(/^tel:/i, ''); try { await navigator.clipboard.writeText(v); } catch (e) { const ta = document.createElement('textarea'); ta.value = v; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (e2) {} ta.remove(); } toast(t('copied')); });
   document.querySelectorAll('[data-pf]').forEach(b => b.onclick = () => openPaid(b.dataset.pf));
+  document.querySelectorAll('[data-rate]').forEach(b => b.onclick = () => openRate(b.dataset.rate));
 }
 function sheetOpen(html) { sheet = document.createElement('div'); sheet.className = 'sheet'; sheet.innerHTML = `<div>${html}</div>`; sheet.onclick = e => { if (e.target === sheet) sheetClose(); }; document.body.appendChild(sheet); }
 function sheetClose() { if (sheet) sheet.remove(); sheet = null; }
 function openCart() {
-  const lines = M.items.filter(i => cart[i.id]); const ty = otype, ms = methodsFor(ty); if (!ms.some(m => m[0] === payPick)) payPick = 'cash';
+  const lines = M.items.filter(i => cart[i.id]); const ty = otype, ms = methodsFor(ty); if (!ms.some(m => m[0] === payPick)) payPick = ty === 'delivery' ? '' : 'cash';
   const needInfo = ty !== 'dine_in';
   const draw = () => { const fee = feeFor(), sub = cartTotal();
     sheet.firstChild.innerHTML = `<h3 style="margin:0 0 8px">🛒 ${t('cart')} — ${TYPES[ty]} ${t('t_' + ty)}</h3>
@@ -250,6 +276,7 @@ function openCart() {
   const send = async () => {
     if (busy) return; const fee = feeFor();
     if (ty !== 'dine_in') { if (cust.name.trim().length < 2) return toast(t('e_name')); if (!/^[0-9+() -]{8,20}$/.test(cust.phone.trim())) return toast(t('e_phone')); }
+    if (ty === 'delivery' && !payPick) return toast(t('e_paydel'));
     if (ty === 'delivery') { if ((M.zones || []).length && !cust.area) return toast(t('e_area')); if (cust.address.trim().length < 5) return toast(t('e_addr')); if (Number(M.delivery_min) > cartTotal()) return toast(t('e_min') + ': ' + money(M.delivery_min)); }
     busy = true; const g = sheet.querySelector('#go'); g.disabled = true; g.textContent = t('sending');
     if (!subKey) subKey = uuid();

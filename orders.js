@@ -1,5 +1,8 @@
 /* =================== المرحلة 10: طلبات الترابيزات + شاشة المطبخ + إدارة منيو QR =================== */
 FERR.push(
+  ['Delivery orders must be paid online', 'التوصيل بيتدفع أونلاين بس (مفيش كاش)', 'Delivery orders must be paid online'], ['Assign a delivery courier first', 'اختار مندوب التوصيل الأول', 'Assign a delivery courier first'], ['Courier not found', 'المندوب مش موجود أو موقوف', 'Courier not found'],
+  ['Courier name is required', 'اسم المندوب مطلوب', 'Courier name is required'], ['Order is not out for delivery', 'الطلب لسه ما خرجش للتوصيل', 'Order is not out for delivery'], ['Delivery result already recorded', 'نتيجة التوصيل اتسجلت قبل كده', 'Delivery result already recorded'],
+  ['A reason is required', 'لازم تكتب السبب', 'A reason is required'], ['Not a delivery order', 'ده مش طلب توصيل', 'Not a delivery order'],
   ['Order already processed', 'الطلب ده اتعالج قبل كده (حدّث الصفحة)', 'Order already processed'], ['Items not available', 'في أصناف مش متاحة دلوقتي', 'Some items are not available'],
   ['A reject reason is required', 'لازم تكتب سبب الرفض', 'A reject reason is required'], ['Order can no longer be rejected', 'مينفعش ترفض الطلب ده دلوقتي', 'Order can no longer be rejected'],
   ['Order is already past this step', 'الطلب عدّى الخطوة دي', 'Order is already past this step'], ['Some orders cannot be paid yet', 'في طلب لسه مش جاهز للتحصيل أو اتحصّل قبل كده', 'Some orders cannot be paid yet'],
@@ -54,11 +57,58 @@ const qoPaid = o => o.paid ? `<span class="tag">✔ ${L('مدفوع', 'Paid')}</
 const qoCust = o => o.order_type === 'dine_in' ? '' : `<div class="nt" style="color:var(--tx)">📞 <span dir="ltr">${esc(o.customer_phone || '')}</span>${o.order_type === 'delivery' ? `<br>📍 ${esc(o.delivery_area ? o.delivery_area + ' — ' : '')}${esc(o.delivery_address || '')}` : ''}</div>`;
 const qoIntent = o => o.paid ? '' : (o.pay_claim_method ? `<div class="tag demo" style="display:block;margin:4px 0">💳 ${L('الزبون بلّغ إنه دفع', 'Customer says paid')}: ${esc(payLbl(o.pay_claim_method))}${o.pay_claim_ref ? ' · ' + esc(o.pay_claim_ref) : ''} — ${L('اتأكد إن المبلغ وصل', 'verify the money arrived')}</div>` : (o.pay_intent ? `<div style="color:var(--mu);font-size:.9em">💳 ${L('طريقة الدفع المختارة', 'Chosen method')}: ${esc(payLbl(o.pay_intent))}</div>` : ''));
 const qoGroup = os => { const g = {}; os.forEach(o => { const k = o.table_id || o.id; (g[k] = g[k] || []).push(o); }); return Object.values(g); };
+/* ---- مناديب + طباعة ---- */
+let qoCour = [], qoKitInit = false;
+async function qoLoadCour() { try { const {data} = await sb.rpc('courier_list', {p_branch: qrBranchPick()}); qoCour = (data || []).filter(c => c.is_active); } catch (e) { qoCour = []; } }
+/* طباعة بدون نافذة منبثقة (iframe مخفي) عشان المتصفح ما يمنعها */
+function kcpPrint(html, w) {
+  const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(f);
+  const d = f.contentWindow.document; d.open(); d.write(`<!doctype html><html dir="${lang === 'ar' ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><style>@page{margin:2mm;size:${w || 80}mm auto}body{font-family:Tahoma,Arial,sans-serif;width:${(w || 80) - 6}mm;margin:0;color:#000;font-size:13px}h1{font-size:22px;margin:2px 0;text-align:center}h2{font-size:16px;margin:2px 0;text-align:center}.c{text-align:center}.r{display:flex;justify-content:space-between;gap:6px}.q{font-size:17px;font-weight:800}.s{border-top:1px dashed #000;margin:5px 0}.n{font-weight:700}.b{font-size:20px;font-weight:800;text-align:center;border:2px solid #000;padding:2px;margin:4px 0}</style></head><body>${html}</body></html>`); d.close();
+  setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) {} setTimeout(() => f.remove(), 4000); }, 250);
+}
+function qoTicketHtml(o) {
+  const ty = {dine_in: L('🍽️ أكل في المطعم', 'Dine-in'), pickup: L('🥡 استلام', 'Pickup'), delivery: L('🛵 توصيل', 'Delivery')}[o.order_type] || '';
+  const br = (myBrs().find(b => b.id === qrBr) || {});
+  return `<h2>${esc(nm(br) || '')}</h2><div class="b">#${o.day_no}</div><h1>${ty}</h1>${o.order_type === 'dine_in' ? `<h1>${L('ترابيزة', 'Table')} ${esc(o.table_label || o.table_number || '')}</h1>` : ''}
+   <div class="c">${new Date().toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-GB')}</div><div class="s"></div>
+   ${(o.lines || []).map(l => `<div class="r q"><span>${l.qty} × ${esc(lang === 'ar' ? l.name_ar : (l.name_en || l.name_ar))}</span></div>${l.note ? `<div class="n">⚠ ${esc(l.note)}</div>` : ''}`).join('')}
+   ${o.note ? `<div class="s"></div><div class="n">📝 ${esc(o.note)}</div>` : ''}
+   ${o.order_type !== 'dine_in' ? `<div class="s"></div><div>${esc(o.customer_name || '')} ${esc(o.customer_phone || '')}</div>${o.order_type === 'delivery' ? `<div>${esc(o.delivery_area || '')} ${esc(o.delivery_address || '')}</div>${o.courier_name ? `<div>🛵 ${esc(o.courier_name)}</div>` : ''}` : ''}` : ''}
+   <div class="s"></div><div class="c n">${o.paid ? L('✔ مدفوع', 'PAID') : L('غير مدفوع', 'UNPAID')}</div>`;
+}
+const qoPrintTicket = o => kcpPrint(qoTicketHtml(o));
+const qoAuto = () => { try { return localStorage.getItem('kcp_autoprint') === '1'; } catch (e) { return false; } };
+const qoPrinted = () => { try { return JSON.parse(localStorage.getItem('kcp_printed') || '[]'); } catch (e) { return []; } };
+function qoAutoPrint(orders, first) {
+  if (!qoAuto()) return; const done = qoPrinted(); let changed = false;
+  orders.filter(o => ['confirmed', 'received'].includes(o.status)).forEach(o => { if (done.includes(o.id)) return; done.push(o.id); changed = true; if (!first) qoPrintTicket(o); });
+  if (changed) { try { localStorage.setItem('kcp_printed', JSON.stringify(done.slice(-300))); } catch (e) {} }
+}
+/* صف المندوب + نتيجة التوصيل + زرار الطباعة داخل كارت الطلب */
+function qoDel(o, kit) {
+  let h = '';
+  if (o.order_type === 'delivery' && ['confirmed', 'received', 'preparing', 'ready', 'served'].includes(o.status) && !o.delivered_at && !o.delivery_failed) {
+    h += `<div style="margin:6px 0"><label style="font-size:.85em;color:var(--mu)">🛵 ${L('المندوب', 'Courier')}</label><select data-co="${o.id}" style="width:100%"><option value="">${L('— اختار مندوب —', '— choose courier —')}</option>${qoCour.map(c => `<option value="${c.id}" ${o.courier_id === c.id ? 'selected' : ''}>${esc(c.name)}${c.open_orders ? ' (' + c.open_orders + ')' : ''}</option>`).join('')}</select>${!qoCour.length ? `<small style="color:var(--bad)">${L('ضيف مناديب من: منيو QR ← المناديب', 'Add couriers in QR menu → Couriers')}</small>` : ''}</div>`;
+  }
+  if (o.order_type === 'delivery' && o.status === 'served' && !o.delivered_at && !o.delivery_failed && !kit) {
+    h += `<div class="bar" style="margin:6px 0 0"><button class="btn s" style="flex:2" data-dv="${o.id}">✔ ${L('اتسلّم للعميل', 'Delivered')}</button><button class="btn s g" style="flex:1" data-df="${o.id}">✖ ${L('فشل التوصيل', 'Failed')}</button></div>`;
+  }
+  if (o.order_type === 'delivery' && o.delivered_at) h += `<div class="nt" style="color:var(--ok)">✔ ${L('اتسلّم', 'Delivered')}${o.courier_name ? ' — ' + esc(o.courier_name) : ''}</div>`;
+  if (o.delivery_failed) h += `<div class="nt" style="color:var(--bad)">✖ ${L('فشل التوصيل', 'Delivery failed')}: ${esc(o.delivery_note || '')}</div>`;
+  if (o.stars) h += `<div class="nt" style="color:#b45309">${'★'.repeat(o.stars)}${'☆'.repeat(5 - o.stars)}</div>`;
+  return h + `<div style="text-align:end"><button class="btn s g" data-pt="${o.id}" title="${L('طباعة تذكرة', 'Print ticket')}">🖨️</button></div>`;
+}
+function qoBindDel(body, os) {
+  body.querySelectorAll('[data-co]').forEach(sel => sel.onchange = async () => { const x = await qrq('qr_assign_courier', {p_id: sel.dataset.co, p_courier: sel.value || null}); if (!x.error) toast(L('اتحدد المندوب ✔', 'Courier set ✔')); qoNow(); });
+  body.querySelectorAll('[data-dv]').forEach(b => b.onclick = async () => { b.disabled = true; const x = await qrq('qr_delivered', {p_id: b.dataset.dv, p_ok: true}); if (!x.error) toast(L('اتسجّل التسليم ✔', 'Delivery recorded ✔')); else b.disabled = false; qoNow(); });
+  body.querySelectorAll('[data-df]').forEach(b => b.onclick = async () => { const r = prompt(L('سبب فشل التوصيل؟', 'Why did the delivery fail?')); if (!r || !r.trim()) return; const x = await qrq('qr_delivered', {p_id: b.dataset.df, p_ok: false, p_note: r}); if (!x.error) toast(L('اتسجّل', 'Recorded')); qoNow(); });
+  body.querySelectorAll('[data-pt]').forEach(b => b.onclick = () => { const o = (os || []).find(x => x.id === b.dataset.pt); if (o) qoPrintTicket(o); });
+}
 
 /* ===================== شاشة طلبات الترابيزات (الكاشير) ===================== */
 async function qrq(name, args) { const {data, error} = await sb.rpc(name, args); if (error) { toast(fErr(error.message), true); return {error}; } return {data}; }
 async function pageOrdersDesk() {
-  qrBranchPick(); qoSound = true;
+  qrBranchPick(); qoSound = true; await qoLoadCour();
   $('#content').innerHTML = `<div class="bar"><h1>🛎️ ${L('طلبات الترابيزات', 'Table orders')}</h1>${qrBrSel()}<button class="btn g s" id="qSnd">🔔</button></div><div id="qoBody"><div class="card">…</div></div>`;
   $('#qB').onchange = e => { qrBr = e.target.value; pageOrdersDesk(); };
   $('#qSnd').onclick = e => { qoSound = !qoSound; e.target.textContent = qoSound ? '🔔' : '🔕'; if (qoSound) qoBeep(1); };
@@ -66,7 +116,7 @@ async function pageOrdersDesk() {
 }
 function renderDesk(d) {
   const S = QO_ST(), os = d.orders || [], by = id => os.filter(o => o.status === id);
-  const pend = by('pending'), open = os.filter(o => ['confirmed', 'received', 'preparing', 'ready'].includes(o.status) || (o.status === 'served' && !o.paid)), done = os.filter(o => !pend.includes(o) && !open.includes(o)).reverse();
+  const pend = by('pending'), open = os.filter(o => ['confirmed', 'received', 'preparing', 'ready'].includes(o.status) || (o.status === 'served' && (!o.paid || (o.order_type === 'delivery' && !o.delivered_at && !o.delivery_failed)))), done = os.filter(o => !pend.includes(o) && !open.includes(o)).reverse();
   const groups = qoGroup(open), calls = d.calls || [], unpaid = open.filter(o => !o.paid).length;
   $('#qoBody').innerHTML = `${calls.length ? `<div class="card" style="border:2px solid #e8a317;margin-bottom:12px"><b>🔔 ${L('زباين بيطلبوا', 'Customers asking')}</b>${calls.map(c => `<div class="bar" style="margin:6px 0 0"><span style="flex:1">🙋 ${L('بينادي الويتر', 'Calling waiter')} — ${L('ترابيزة', 'Table')} <b>${esc(c.table_label || c.table_number)}</b> · <span data-age="${c.age_s}">${qoAge(c.age_s)}</span></span><button class="btn s g" data-cd="${c.id}">✔ ${L('تم', 'Done')}</button></div>`).join('')}</div>` : ''}
     <div class="grid" style="margin-bottom:12px">${tile(L('مستني تأكيدك', 'Awaiting you'), pend.length, pend.length ? 'var(--bad)' : '')}${tile(L('في المطبخ', 'In kitchen'), os.filter(o => ['confirmed', 'received', 'preparing'].includes(o.status)).length)}${tile(L('جاهز للتسليم', 'Ready'), by('ready').length, by('ready').length ? 'var(--ok)' : '')}${tile(L('مستني دفع', 'Unpaid'), unpaid, unpaid ? 'var(--bad)' : '')}</div>
@@ -75,22 +125,23 @@ function renderDesk(d) {
         <div class="bar" style="margin:8px 0 0"><button class="btn" style="flex:2" data-cf="${o.id}">✅ ${L('تأكيد → المطبخ', 'Confirm → kitchen')}</button><button class="btn g" style="flex:1" data-cfp="${o.id}" title="${L('تأكيد + تحصيل فوري', 'Confirm + collect now')}">💳</button><button class="btn g" style="flex:1" data-rj="${o.id}">✖</button></div></div>`).join('') || `<div style="color:var(--mu);padding:14px">${L('مفيش طلبات مستنية 👌', 'Nothing waiting 👌')}</div>`}</div>
       <div class="kcol" style="grid-column:span 2"><h3>🍽️ ${L('الطلبات الجارية', 'Active orders')} <span class="tag demo">${groups.length}</span></h3>${groups.map(list => { const tot = list.reduce((x, o) => x + Number(o.total), 0), un = list.filter(o => !o.paid), unTot = un.reduce((x, o) => x + Number(o.total), 0), o0 = list[0];
         return `<div class="ko ${un.length ? 'a' : 'g'}"><div class="hd">${qoTitle(o0)}<b>${money(tot)}</b></div>${qoCust(o0)}
-          ${list.map(o => `<div style="border-top:1px dashed var(--bd);padding:6px 0"><div class="hd"><span>#${o.day_no} <span class="tag ${o.status === 'ready' ? '' : 'demo'}">${S[o.status]}</span> ${qoPaid(o)}</span>${o.status === 'ready' ? `<button class="btn s" data-sv="${o.id}" ${o.paid || (o.order_type === 'delivery' && (o.pay_intent || 'cash') === 'cash') ? '' : 'disabled title="' + L('لازم الدفع الأول', 'Payment first') + '"'}>${o.order_type === 'delivery' ? '🛵 ' + L('خرج للتوصيل', 'Out for delivery') : o.order_type === 'pickup' ? '🥡 ' + L('اتسلّم', 'Handed over') : '🍽️ ' + L('اتقدّم', 'Served')}</button>` : ['confirmed', 'received', 'preparing'].includes(o.status) ? `<button class="btn s g" data-rj="${o.id}">✖</button>` : ''}</div>${qoLines(o)}${qoIntent(o)}${Number(o.delivery_fee) > 0 ? `<div class="nt" style="color:var(--tx)">🛵 ${L('رسوم توصيل', 'Delivery fee')}: ${money(o.delivery_fee)}</div>` : ''}</div>`).join('')}
+          ${list.map(o => `<div style="border-top:1px dashed var(--bd);padding:6px 0"><div class="hd"><span>#${o.day_no} <span class="tag ${o.status === 'ready' ? '' : 'demo'}">${S[o.status]}</span> ${qoPaid(o)}</span>${o.status === 'ready' ? `<button class="btn s" data-sv="${o.id}" ${o.paid && (o.order_type !== 'delivery' || o.courier_id) ? '' : 'disabled title="' + (o.paid ? L('اختار المندوب الأول', 'Choose a courier first') : L('لازم الدفع الأول', 'Payment first')) + '"'}>${o.order_type === 'delivery' ? '🛵 ' + L('خرج للتوصيل', 'Out for delivery') : o.order_type === 'pickup' ? '🥡 ' + L('اتسلّم', 'Handed over') : '🍽️ ' + L('اتقدّم', 'Served')}</button>` : ['confirmed', 'received', 'preparing'].includes(o.status) ? `<button class="btn s g" data-rj="${o.id}">✖</button>` : ''}</div>${qoLines(o)}${qoIntent(o)}${qoDel(o)}${Number(o.delivery_fee) > 0 ? `<div class="nt" style="color:var(--tx)">🛵 ${L('رسوم توصيل', 'Delivery fee')}: ${money(o.delivery_fee)}</div>` : ''}</div>`).join('')}
           ${un.length ? `<button class="btn" style="width:100%;margin-top:6px" data-st="${un.map(o => o.id).join(',')}">💳 ${L('تحصيل', 'Collect')} ${money(unTot)}</button>` : ''}</div>`; }).join('') || `<div style="color:var(--mu);padding:14px">${L('مفيش طلبات جارية', 'No active orders')}</div>`}</div></div>
     <div class="card tw" style="margin-top:12px"><div class="bar" style="margin:0"><b style="flex:1">${L('آخر العمليات (90 دقيقة)', 'Recent (90 min)')}</b></div><table><tbody>${done.slice(0, 15).map(o => `<tr><td>#${o.day_no}</td><td>${qoWhere(o)}</td><td><span class="tag ${['rejected', 'cancelled'].includes(o.status) ? 'off' : ''}">${S[o.status]}</span></td><td>${money(o.total)}</td><td>${esc(o.status === 'rejected' ? (o.reject_reason || '') : o.status === 'cancelled' ? (o.reject_reason === 'customer' ? L('الزبون ألغى', 'Customer cancelled') : L('انتهت المهلة', 'Expired')) : '')}</td></tr>`).join('') || `<tr><td>${t('no_data')}</td></tr>`}</tbody></table></div>`;
   const body = $('#qoBody');
   body.querySelectorAll('[data-cf]').forEach(b => b.onclick = async () => { b.disabled = true; const x = await frpc('qr_confirm', {p_id: b.dataset.cf}, L('اتأكد وراح المطبخ ✅', 'Confirmed ✅')); if (x.error) b.disabled = false; qoNow(); });
   body.querySelectorAll('[data-cfp]').forEach(b => b.onclick = async () => { b.disabled = true; const x = await frpc('qr_confirm', {p_id: b.dataset.cfp}, L('اتأكد وراح المطبخ ✅', 'Confirmed ✅')); if (x.error) { b.disabled = false; return; } await qoNow(); settleModal([b.dataset.cfp], (qoData || {}).orders || []); });
   body.querySelectorAll('[data-rj]').forEach(b => b.onclick = () => qoReject(b.dataset.rj, [L('الصنف خلص', 'Item sold out'), L('المطبخ زحمة جدًا', 'Kitchen too busy'), L('الطلب مش واضح', 'Order unclear'), L('طلب مكرر', 'Duplicate order'), L('بيانات الزبون ناقصة', 'Customer details missing')], () => { qoNow(); }));
+  qoBindDel(body, os);
   body.querySelectorAll('[data-sv]').forEach(b => b.onclick = async () => { const x = await qrq('qr_advance', {p_id: b.dataset.sv, p_to: 'served'}); if (!x.error) toast(L('اتسلّم ✔', 'Done ✔')); qoNow(); });
   body.querySelectorAll('[data-cd]').forEach(b => b.onclick = async () => { await frpc('qr_call_done', {p_id: b.dataset.cd}, t('saved')); qoNow(); });
   body.querySelectorAll('[data-st]').forEach(b => b.onclick = () => settleModal(b.dataset.st.split(','), os));
 }
 function settleModal(ids, os) {
   const first0 = os.find(x => x.id === ids[0]) || {}, all = os.filter(o => (first0.table_id ? o.table_id === first0.table_id : o.id === first0.id) && !o.paid && ['pending', 'confirmed', 'received', 'preparing', 'ready', 'served'].includes(o.status));
-  const claim = all.find(o => o.pay_claim_method), first = (m => PAYM.some(p => p[0] === m) ? m : 'cash')(claim ? claim.pay_claim_method : ((all.find(o => o.pay_intent) || {}).pay_intent || 'cash')), canDisc = has('sales.discount');
+  const claim = all.find(o => o.pay_claim_method), hasDel = all.some(o => o.order_type === 'delivery'), PM = PAYM.filter(p => !hasDel || !['cash', 'card'].includes(p[0])), first = (m => PM.some(p => p[0] === m) ? m : PM[0][0])(claim ? claim.pay_claim_method : ((all.find(o => o.pay_intent) || {}).pay_intent || 'cash')), canDisc = has('sales.discount');
   const o = fModal(L('تحصيل حساب الترابيزة', 'Settle table bill'), `<div id="sOrd">${all.map(x => `<label style="display:flex;gap:8px;padding:5px 0"><input type="checkbox" data-o="${x.id}" data-v="${x.subtotal}" checked> #${x.day_no} — ${(x.lines || []).map(l => esc(lang === 'ar' ? l.name_ar : (l.name_en || l.name_ar)) + '×' + l.qty).join('، ')} <b style="margin-inline-start:auto">${money(x.subtotal)}</b></label>${Number(x.delivery_fee) > 0 ? `<small style="display:block;color:var(--mu)">+ ${L('رسوم توصيل', 'delivery fee')} ${money(x.delivery_fee)} (${L('بتتحصّل مع الطلب ومش بتدخل في تقرير المبيعات', 'collected with the order, not in sales reports')})</small>` : ''}`).join('')}</div>
-    <div class="pay" style="flex-wrap:wrap;margin:8px 0">${PAYM.map(([k, i, a, e]) => `<label style="min-width:30%"><input type="radio" name="sm" value="${k}" ${first === k ? 'checked' : ''}><span>${i} ${lang === 'ar' ? a : e}</span></label>`).join('')}</div>
+    <div class="pay" style="flex-wrap:wrap;margin:8px 0">${hasDel ? `<small style="display:block;width:100%;color:var(--mu)">${L('التوصيل بيتدفع أونلاين بس (بدون كاش)', 'Delivery is paid online only (no cash)')}</small>` : ''}${PM.map(([k, i, a, e]) => `<label style="min-width:30%"><input type="radio" name="sm" value="${k}" ${first === k ? 'checked' : ''}><span>${i} ${lang === 'ar' ? a : e}</span></label>`).join('')}</div>
     <div class="fl" id="sRw"><label>${L('رقم العملية / المرجع', 'Reference')}</label><input id="sRf" value="${esc(claim ? (claim.pay_claim_ref || '') : '')}"></div>
     <div class="fl" id="sCw"><label>${L('المبلغ المستلم (كاش)', 'Cash received')}</label><input id="sCs" type="number" min="0" step="any"><small id="sCh"></small></div>
     ${canDisc ? `<div class="fl"><label>${L('خصم', 'Discount')}</label><input id="sDs" type="number" min="0" step="any" value="0"></div><div class="fl"><label>${L('سبب الخصم', 'Discount reason')}</label><input id="sDr"></div>` : ''}
@@ -98,7 +149,7 @@ function settleModal(ids, os) {
     const sel = [...m.querySelectorAll('[data-o]')].filter(c => c.checked).map(c => c.dataset.o); if (!sel.length) { toast(L('اختار طلب', 'Choose an order'), true); return false; }
     const meth = m.querySelector('[name=sm]:checked').value, disc = canDisc ? Number(fv(m, 'sDs') || 0) : 0;
     const x = await frpc('qr_settle', {p_ids: sel, p_method: meth, p_ref: ['instapay', 'wallet', 'fawry'].includes(meth) ? fv(m, 'sRf') : null, p_cash: meth === 'cash' && fv(m, 'sCs') ? Number(fv(m, 'sCs')) : null, p_discount: disc, p_reason: canDisc ? fv(m, 'sDr') : null}, L('تم التحصيل وتسجيل الفاتورة ✅', 'Settled ✅'));
-    if (x.error) return false; qoNow(); return true; }, L('تحصيل', 'Settle'));
+    if (x.error) return false; qoNow(); if (x.data && typeof showReceipt === 'function') setTimeout(() => showReceipt(x.data), 200); return true; }, L('تحصيل', 'Settle'));
   const calc = () => { const sub = [...o.querySelectorAll('[data-o]')].filter(c => c.checked).reduce((s, c) => s + Number(c.dataset.v), 0), disc = o.querySelector('#sDs') ? Number(fv(o, 'sDs') || 0) : 0, tot = Math.max(0, sub - disc), m = o.querySelector('[name=sm]:checked').value;
     o.querySelector('#sTt').textContent = money(tot); o.querySelector('#sRw').style.display = ['instapay', 'wallet', 'fawry'].includes(m) ? '' : 'none'; o.querySelector('#sCw').style.display = m === 'cash' ? '' : 'none';
     const c = Number(fv(o, 'sCs') || 0); o.querySelector('#sCh').textContent = m === 'cash' && c ? L('الباقي للزبون: ', 'Change: ') + money(Math.max(0, c - tot)) : ''; };
@@ -107,21 +158,22 @@ function settleModal(ids, os) {
 
 /* ===================== شاشة المطبخ ===================== */
 async function pageKitchen() {
-  qrBranchPick(); qoSound = true;
-  $('#content').innerHTML = `<div class="bar"><h1>👨‍🍳 ${L('شاشة المطبخ', 'Kitchen display')}</h1>${qrBrSel()}<button class="btn g s" id="kSnd">🔔</button><button class="btn g s" id="kBig">🔍 ${L('خط كبير', 'Large')}</button><button class="btn g s" id="kOff">🚫 ${L('أصناف نفدت', 'Sold out')}</button><button class="btn g s" id="kFs">⛶</button></div><div id="qoBody" class="${qoBig ? 'big' : ''}"><div class="card">…</div></div>`;
+  qrBranchPick(); qoSound = true; qoKitInit = false; await qoLoadCour();
+  $('#content').innerHTML = `<div class="bar"><h1>👨‍🍳 ${L('شاشة المطبخ', 'Kitchen display')}</h1>${qrBrSel()}<button class="btn g s" id="kSnd">🔔</button><button class="btn g s" id="kBig">🔍 ${L('خط كبير', 'Large')}</button><button class="btn g s" id="kOff">🚫 ${L('أصناف نفدت', 'Sold out')}</button><button class="btn g s" id="kFs">⛶</button><button class="btn g s" id="kAp">🖨️ ${L('طباعة تلقائية', 'Auto-print')}: ${qoAuto() ? L('شغّالة', 'ON') : L('مقفولة', 'OFF')}</button></div><div id="qoBody" class="${qoBig ? 'big' : ''}"><div class="card">…</div></div>`;
   $('#qB').onchange = e => { qrBr = e.target.value; pageKitchen(); };
   $('#kSnd').onclick = e => { qoSound = !qoSound; e.target.textContent = qoSound ? '🔔' : '🔕'; if (qoSound) qoBeep(1); };
   $('#kBig').onclick = () => { qoBig = !qoBig; $('#qoBody').classList.toggle('big', qoBig); };
   $('#kFs').onclick = () => { const el = document.documentElement; if (document.fullscreenElement) document.exitFullscreen(); else if (el.requestFullscreen) el.requestFullscreen(); };
   $('#kOff').onclick = () => offModal();
+  $('#kAp').onclick = () => { try { localStorage.setItem('kcp_autoprint', qoAuto() ? '0' : '1'); } catch (e) {} if (qoAuto()) toast(L('الطباعة التلقائية شغّالة على الجهاز ده: أي طلب جديد هيتطبع. (لطباعة بدون نافذة: شغّل كروم بخاصية kiosk-printing)', 'Auto-print is ON for this device. New orders will print.')); pageKitchen(); };
   qoLoop('kitchen', 'qr_kitchen', renderKitchen);
 }
 function renderKitchen(d) {
   const S = QO_ST(), os = d.orders || [], by = s => os.filter(o => o.status === s);
   const sinceConf = o => o.age_s - (o.confirmed_at ? (Date.parse(o.confirmed_at) - Date.parse(o.created_at)) / 1000 : 0);
   const next = {confirmed: ['received', L('✅ استلمت', '✅ Received')], received: ['preparing', L('🔥 ابدأ التحضير', '🔥 Start')], preparing: ['ready', L('✔ تم الإنجاز', '✔ Done')], ready: ['served', L('🍽️ اتقدّم', '🍽️ Served')]};
-  const card = o => { const a = sinceConf(o); return `<div class="ko g" data-ageclass="${a}"><div class="hd">${qoTitle(o)}<span class="tm" data-age="${a}">${qoAge(a)}</span></div><div style="margin-bottom:4px">${qoPaid(o)}</div>${qoLines(o)}${o.note ? `<div class="nt">📝 ${esc(o.note)}</div>` : ''}
-    <div class="bar" style="margin:8px 0 0">${next[o.status] ? `<button class="btn" style="flex:3" data-adv="${o.id}" data-to="${next[o.status][0]}" ${o.status === 'ready' && !(o.paid || (o.order_type === 'delivery' && (o.pay_intent || 'cash') === 'cash')) ? 'disabled title="' + L('لازم الدفع الأول (من الكاشير)', 'Payment first (cashier)') + '"' : ''}>${o.status === 'ready' ? (o.order_type === 'delivery' ? '🛵 ' + L('خرج للتوصيل', 'Out for delivery') : o.order_type === 'pickup' ? '🥡 ' + L('اتسلّم', 'Handed over') : next[o.status][1]) : next[o.status][1]}</button>` : ''}${['confirmed', 'received', 'preparing'].includes(o.status) ? `<button class="btn g s" data-rj="${o.id}" title="${L('رفض', 'Reject')}">✖</button>` : ''}${o.status !== 'confirmed' ? `<button class="btn g s" data-bk="${o.id}" title="${L('رجوع خطوة', 'Back')}">↩</button>` : ''}</div></div>`; };
+  const card = o => { const a = sinceConf(o); return `<div class="ko g" data-ageclass="${a}"><div class="hd">${qoTitle(o)}<span class="tm" data-age="${a}">${qoAge(a)}</span></div><div style="margin-bottom:4px">${qoPaid(o)}</div>${qoLines(o)}${o.note ? `<div class="nt">📝 ${esc(o.note)}</div>` : ''}${qoDel(o, true)}
+    <div class="bar" style="margin:8px 0 0">${next[o.status] ? `<button class="btn" style="flex:3" data-adv="${o.id}" data-to="${next[o.status][0]}" ${o.status === 'ready' && !(o.paid && (o.order_type !== 'delivery' || o.courier_id)) ? 'disabled title="' + (o.paid ? L('اختار المندوب الأول', 'Choose a courier first') : L('لازم الدفع الأول (من الكاشير)', 'Payment first (cashier)')) + '"' : ''}>${o.status === 'ready' ? (o.order_type === 'delivery' ? '🛵 ' + L('خرج للتوصيل', 'Out for delivery') : o.order_type === 'pickup' ? '🥡 ' + L('اتسلّم', 'Handed over') : next[o.status][1]) : next[o.status][1]}</button>` : ''}${['confirmed', 'received', 'preparing'].includes(o.status) ? `<button class="btn g s" data-rj="${o.id}" title="${L('رفض', 'Reject')}">✖</button>` : ''}${o.status !== 'confirmed' ? `<button class="btn g s" data-bk="${o.id}" title="${L('رجوع خطوة', 'Back')}">↩</button>` : ''}</div></div>`; };
   const col = (s, ic) => `<div class="kcol"><h3>${ic} ${S[s]} <span class="tag demo">${by(s).length}</span></h3>${by(s).map(card).join('') || `<div style="color:var(--mu);padding:10px">—</div>`}</div>`;
   const prep = {}; os.filter(o => ['confirmed', 'received', 'preparing'].includes(o.status)).forEach(o => (o.lines || []).forEach(l => { const k = lang === 'ar' ? l.name_ar : (l.name_en || l.name_ar); prep[k] = (prep[k] || 0) + l.qty; }));
   const recent = os.filter(o => ['served', 'rejected'].includes(o.status));
@@ -130,6 +182,7 @@ function renderKitchen(d) {
     <div class="kb" style="grid-template-columns:repeat(auto-fit,minmax(230px,1fr))">${col('confirmed', '🆕')}${col('received', '👀')}${col('preparing', '🔥')}${col('ready', '✅')}</div>
     ${recent.length ? `<div class="card" style="margin-top:12px"><b>${L('آخر 20 دقيقة', 'Last 20 min')}</b><div class="pillw">${recent.map(o => `<span class="tag ${o.status === 'rejected' ? 'off' : ''}">#${o.day_no} · ${esc(o.table_label || o.table_number)} · ${S[o.status]}${o.status === 'rejected' ? ': ' + esc(o.reject_reason || '') : ''}</span>`).join('')}</div></div>` : ''}`;
   const body = $('#qoBody');
+  qoBindDel(body, os); qoAutoPrint(os, !qoKitInit); qoKitInit = true;
   body.querySelectorAll('[data-adv]').forEach(b => b.onclick = async () => { b.disabled = true; const x = await qrq('qr_advance', {p_id: b.dataset.adv, p_to: b.dataset.to}); if (x.error) b.disabled = false; qoNow(); });
   body.querySelectorAll('[data-bk]').forEach(b => b.onclick = async () => { await qrq('qr_advance', {p_id: b.dataset.bk, p_to: 'back'}); qoNow(); });
   body.querySelectorAll('[data-rj]').forEach(b => b.onclick = () => qoReject(b.dataset.rj, [L('نفاد صنف', 'Item sold out'), L('عطل في الجهاز', 'Equipment issue'), L('زحمة شديدة — اعتذار', 'Too busy — apology'), L('الطلب مش واضح', 'Order unclear')], () => { qoNow(); }));
@@ -145,7 +198,7 @@ function offModal() {
 /* ===================== إدارة منيو QR ===================== */
 async function pageQR() {
   qoStop(); qrBranchPick();
-  const tabs = [['tables', '🪑', L('الترابيزات و QR', 'Tables & QR')], ['menu', '🍽️', L('المنيو والأسعار', 'Menu & prices')], ['set', '⚙️', L('الإعدادات والدفع', 'Settings & payments')], ['mon', '📈', L('المراقبة', 'Monitoring')]];
+  const tabs = [['tables', '🪑', L('الترابيزات و QR', 'Tables & QR')], ['menu', '🍽️', L('المنيو والأسعار', 'Menu & prices')], ['set', '⚙️', L('الإعدادات والدفع', 'Settings & payments')], ['cour', '🛵', L('المناديب', 'Couriers')], ['rate', '⭐', L('التقييمات', 'Ratings')], ['mon', '📈', L('المراقبة', 'Monitoring')]];
   $('#content').innerHTML = `<div class="bar"><h1>📱 ${L('منيو QR', 'QR menu')}</h1>${qrBrSel()}</div>${tabsHtml(tabs, qrTab)}<div id="qBody"><div class="card">…</div></div>`;
   $('#qB').onchange = e => { qrBr = e.target.value; pageQR(); };
   document.querySelectorAll('[data-ft]').forEach(b => b.onclick = () => { qrTab = b.dataset.ft; pageQR(); });
@@ -196,6 +249,25 @@ async function pageQR() {
     $('#sAdd').onclick = () => { list = readRows(); list.push({kind: 'instapay', label: '', value: '', note: ''}); $('#sPay').innerHTML = list.map(row).join(''); wireDel(); };
     const wireDel = () => body.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { list = readRows(); list.splice(Number(b.dataset.del), 1); $('#sPay').innerHTML = list.map(row).join(''); wireDel(); }); wireDel();
     $('#sSv').onclick = async () => { const r = await frpc('qr_settings_save', {p: {enabled: $('#sE').checked, accept_orders: $('#sA').checked, max_pending: Number($('#sM').value || 3), welcome_ar: $('#sWa').value, welcome_en: $('#sWe').value, pickup: $('#sTp').checked, delivery: $('#sTd').checked, dine_in: $('#sTi').checked, require_pay: $('#sRp').checked, delivery_fee: Number($('#sDf').value || 0), delivery_min: Number($('#sDm').value || 0), pickup_note: $('#sPn').value, delivery_note: $('#sDn').value, delivery_zones: $('#sDz').value.split('\n').map(l => l.split('|')).filter(a => a[0].trim()).map(a => ({name: a[0].trim(), fee: Number((a[1] || '0').trim()) || 0})), payments: readRows().filter(p => p.value.trim())}}); if (!r.error) pageQR(); };
+  } else if (qrTab === 'cour') {
+    const cs = await fget('courier_list', {p_branch: qrBr}); if (!cs) return;
+    body.innerHTML = `<div class="card"><div class="bar" style="margin:0"><b style="flex:1">🛵 ${L('مناديب التوصيل', 'Delivery couriers')}</b><button class="btn" id="cAdd">＋ ${L('مندوب جديد', 'New courier')}</button></div>
+      <p style="color:var(--mu);margin:6px 0">${L('الكاشير بيختار المندوب لكل طلب توصيل، والعميل بيشوف اسمه ورقمه. التوصيل بيتدفع أونلاين قبل الخروج، فمفيش كاش بيتحصّل مع المندوب.', 'The cashier assigns a courier to each delivery order and the customer sees the name and phone. Delivery is paid online, so couriers never collect cash.')}</p>
+      <div class="tw"><table><thead><tr><th>${L('الاسم', 'Name')}</th><th>${L('الموبايل', 'Phone')}</th><th>${L('الحالة', 'Status')}</th><th>${L('طلبات جارية', 'Open')}</th><th></th></tr></thead><tbody>${cs.map(c => `<tr><td><b>${esc(c.name)}</b></td><td dir="ltr">${esc(c.phone || '')}</td><td>${c.is_active ? `<span class="tag">${L('شغّال', 'Active')}</span>` : `<span class="tag off">${L('موقوف', 'Off')}</span>`}</td><td>${c.open_orders}</td><td><button class="btn s g" data-ce="${c.id}">✎</button></td></tr>`).join('') || `<tr><td colspan="5">${L('لسه مفيش مناديب', 'No couriers yet')}</td></tr>`}</tbody></table></div></div>`;
+    const edit = c => fModal(c ? L('تعديل مندوب', 'Edit courier') : L('مندوب جديد', 'New courier'), `<div class="fl"><label>${L('الاسم', 'Name')}</label><input id="cn" value="${esc(c ? c.name : '')}"></div><div class="fl"><label>${L('الموبايل', 'Phone')}</label><input id="cp" dir="ltr" value="${esc(c ? (c.phone || '') : '')}"></div><label style="display:flex;gap:8px"><input type="checkbox" id="ca" ${!c || c.is_active ? 'checked' : ''}> ${L('شغّال', 'Active')}</label>`,
+      async m => { const x = await frpc('courier_save', {p_id: c ? c.id : null, p_branch: qrBr, p_name: fv(m, 'cn'), p_phone: fv(m, 'cp'), p_active: m.querySelector('#ca').checked}); if (x.error) return false; pageQR(); return true; });
+    $('#cAdd').onclick = () => edit(null);
+    body.querySelectorAll('[data-ce]').forEach(b => b.onclick = () => edit(cs.find(c => c.id === b.dataset.ce)));
+  } else if (qrTab === 'rate') {
+    const d = perDates(qrPer); const r = await fget('qr_ratings', {p_branch: qrBr, p_from: d.from, p_to: d.to}); if (!r) return;
+    const TY = {dine_in: L('🍽️ في المطعم', '🍽️ Dine-in'), pickup: L('🥡 استلام', '🥡 Pickup'), delivery: L('🛵 توصيل', '🛵 Delivery')}, star = n => n == null ? '—' : '★'.repeat(n) + '☆'.repeat(5 - n), dist = r.dist || {};
+    body.innerHTML = `<div class="bar">${periodSel(qrPer, 'qp')}</div>
+      <div class="grid">${tile(L('متوسط التقييم', 'Average'), r.avg == null ? '—' : r.avg + ' ★', r.avg != null && r.avg < 3.5 ? 'var(--bad)' : '')}${tile(L('عدد التقييمات', 'Ratings'), nf(r.count))}${tile(L('تقييمات ضعيفة (1-2)', 'Low (1-2★)'), nf(r.low_count), r.low_count ? 'var(--bad)' : '')}${tile(L('متوسط زمن التوصيل (د)', 'Avg delivery (min)'), r.avg_delivery_min == null ? '—' : r.avg_delivery_min)}${tile(L('توصيل فشل', 'Failed deliveries'), nf(r.failed_deliveries), r.failed_deliveries ? 'var(--bad)' : '')}</div>
+      <div class="card" style="margin:12px 0"><b>${L('توزيع النجوم', 'Distribution')}</b>${[5, 4, 3, 2, 1].map(n => { const c = Number(dist[n] || 0), pc = r.count ? Math.round(c * 100 / r.count) : 0; return `<div style="display:flex;align-items:center;gap:8px;margin:4px 0"><span style="width:34px">${n} ★</span><div style="flex:1;background:var(--c2);border-radius:99px;height:10px"><div style="width:${pc}%;background:${n <= 2 ? 'var(--bad)' : '#f59e0b'};height:10px;border-radius:99px"></div></div><span style="width:70px;text-align:end">${c} (${pc}%)</span></div>`; }).join('')}</div>
+      <div class="grid">${(r.by_type || []).map(x => tile(TY[x.type] || x.type, x.avg + ' ★ · ' + x.count)).join('')}</div>
+      ${(r.by_courier || []).length ? `<div class="card tw" style="margin:12px 0"><b>🛵 ${L('أداء المناديب', 'Courier performance')}</b><table><thead><tr><th>${L('المندوب', 'Courier')}</th><th>${L('توصيلات', 'Deliveries')}</th><th>${L('تقييمات', 'Ratings')}</th><th>${L('المتوسط', 'Avg')}</th></tr></thead><tbody>${r.by_courier.map(x => `<tr><td>${esc(x.name)}</td><td>${x.deliveries}</td><td>${x.count}</td><td>${x.avg == null ? '—' : x.avg + ' ★'}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      <div class="card tw"><b>${L('آخر التعليقات', 'Latest feedback')}</b><table><thead><tr><th>#</th><th>${L('النوع', 'Type')}</th><th>${L('التقييم', 'Stars')}</th><th>${L('المندوب', 'Courier')}</th><th>${L('التعليق', 'Comment')}</th><th>${L('العميل', 'Customer')}</th></tr></thead><tbody>${(r.latest || []).map(x => `<tr style="${x.stars <= 2 ? 'background:var(--bb)' : ''}"><td>${esc(x.order_no)}</td><td>${TY[x.type] || ''}</td><td style="color:#b45309">${star(x.stars)}</td><td>${esc(x.courier || '')} ${x.courier_stars ? star(x.courier_stars) : ''}</td><td style="white-space:normal;min-width:180px">${esc(x.comment || '')}</td><td>${esc(x.customer || '')} <span dir="ltr">${esc(x.phone || '')}</span></td></tr>`).join('') || `<tr><td colspan="6">${t('no_data')}</td></tr>`}</tbody></table></div>`;
+    bindPer(qrPer, 'qp', pageQR);
   } else {
     const d = perDates(qrPer); const m = await fget('qr_monitor', {p_branch: qrBr, p_from: d.from, p_to: d.to}); if (!m) return;
     const k = m.kpi || {}, n = m.now || {}, sec = v => v == null ? '—' : qoAge(v), bad = 'var(--bad)';
