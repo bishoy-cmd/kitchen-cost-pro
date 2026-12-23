@@ -203,6 +203,9 @@ function receiptText(s, lines){
 
 /* ---------- الكاشير ---------- */
 let posShift = null, shiftOk = true, posBranch = null, cart = {}, posMenu = [], posKey = null, posQ = '', posDisc = '', posReason = '', posMethod = 'cash', posRef = '', posCash = '', posCat = '';
+let posPromo = {code: '', cdisc: 0, phone: '', name: '', pts: 0, pval: 0, subAt: -1, info: ''};
+const promoReset = () => { posPromo = {code: '', cdisc: 0, phone: '', name: '', pts: 0, pval: 0, subAt: -1, info: ''}; };
+const promoDisc = sub => posPromo.subAt === sub ? Math.min(posPromo.cdisc + posPromo.pval, sub) : 0;
 let posKit = (() => { try { return localStorage.getItem('kcp_poskit') === '1'; } catch (e) { return false; } })(), posType = 'pickup', posInfo = {table: '', name: '', phone: '', addr: ''};
 const heldKey = () => 'kcp_held_' + posBranch;
 const heldGet = () => { try { return JSON.parse(localStorage.getItem(heldKey()) || '[]'); } catch (e) { return []; } };
@@ -339,14 +342,19 @@ const cartSub = () => Object.entries(cart).reduce((s, [id, q]) => s + num((posMe
 function drawCart(){
   const ids = Object.keys(cart); const sub = cartSub();
   const canDisc = has('sales.discount');
-  let disc = canDisc ? Math.min(Math.max(num(posDisc), 0), sub) : 0;
+  const canPromo = has('coupons.apply') && navigator.onLine, pd = promoDisc(sub);
+  let disc = pd > 0 ? pd : (canDisc ? Math.min(Math.max(num(posDisc), 0), sub) : 0);
   const total = Math.max(sub - disc, 0);
   $('#cartP').innerHTML = `<h3 style="margin-top:0">${t('cart')}</h3>
     ${ids.length ? ids.map(id => { const r = posMenu.find(x => x.recipe_id === id); return `<div class="cl"><div class="nm">${esc(mname(r))}<div style="color:var(--mu);font-size:12px">${money(r.price)}</div></div>
       <div class="q"><button data-m="${id}">−</button><b>${cart[id]}</b><button data-p="${id}">+</button></div><b>${money(num(r.price) * cart[id])}</b></div>`; }).join('') : `<p style="color:var(--mu)">${t('cart_empty')}</p>`}
     <div class="row2"><span>${t('subtotal')}</span><b>${money(sub)}</b></div>
-    ${canDisc ? `<div class="fl"><label>${t('discount')}</label><input id="cD" type="number" min="0" step="any" value="${esc(posDisc)}"></div>
-      ${disc > 0 ? `<div class="fl"><label>${t('discount_reason')} *</label><input id="cR" value="${esc(posReason)}"></div>` : ''}` : ''}
+    ${canPromo ? `<div class="fl" style="border:1px dashed var(--bd);border-radius:10px;padding:8px"><b>🎟️ ${L('كوبون / نقاط', 'Coupon / points')}</b>
+      <div class="bar" style="margin-top:6px"><input id="pmC" placeholder="${L('كود الكوبون', 'Coupon code')}" value="${esc(posPromo.code)}" style="flex:1;text-transform:uppercase"><input id="pmP" inputmode="tel" placeholder="${L('موبايل الزبون', 'Customer phone')}" value="${esc(posPromo.phone)}" style="flex:1"></div>
+      <div class="bar" style="margin-top:6px"><button type="button" class="btn g s" id="pmGo">${L('تطبيق', 'Apply')}</button>${pd > 0 ? `<button type="button" class="btn g s" id="pmNo">✕ ${L('إلغاء', 'Remove')}</button>` : ''}</div>
+      ${posPromo.info ? `<div style="font-size:12px;color:var(--mu);margin-top:4px">${posPromo.info}</div>` : ''}</div>` : ''}
+    ${canDisc && pd <= 0 ? `<div class="fl"><label>${t('discount')}</label><input id="cD" type="number" min="0" step="any" value="${esc(posDisc)}"></div>
+      ${disc > 0 && pd <= 0 ? `<div class="fl"><label>${t('discount_reason')} *</label><input id="cR" value="${esc(posReason)}"></div>` : ''}` : ''}
     <div class="row2"><span>${t('total')}</span><span class="big">${money(total)}</span></div>
     <div class="pay" style="flex-wrap:wrap">${posDelOnline() ? `<small style="display:block;width:100%;color:var(--mu)">${L('التوصيل بيتدفع أونلاين بس (بدون كاش)', 'Delivery is paid online only (no cash)')}</small>` : ''}${PAYM.filter(p => !posDelOnline() || !['cash', 'card'].includes(p[0])).map(([k, i, a, e]) => `<label style="min-width:30%"><input type="radio" name="pm" value="${k}" ${posMethod === k ? 'checked' : ''}><span>${i} ${lang === 'ar' ? a : e}</span></label>`).join('')}</div>
     ${['instapay', 'wallet', 'fawry'].includes(posMethod) ? `<div class="fl"><label>${posMethod === 'wallet' ? L('اسم المحفظة ورقم العملية (فودافون كاش / اتصالات كاش / اورنج / WE)', 'Wallet name & transaction no.') : L('رقم العملية / المرجع (اختياري)', 'Transaction / reference no. (optional)')}</label><input id="cRef" value="${esc(posRef)}" maxlength="60"></div>
@@ -366,19 +374,39 @@ function drawCart(){
   if ($('#kS')) $('#kS').onchange = e => { posKit = e.target.checked; try { localStorage.setItem('kcp_poskit', posKit ? '1' : '0'); } catch (x) {} drawCart(); };
   document.querySelectorAll('#cartP [name=kt]').forEach(b => b.onchange = () => { posType = b.value; drawCart(); });
   [['kTb', 'table'], ['kNm', 'name'], ['kPh', 'phone'], ['kAd', 'addr']].forEach(([id, k]) => { const e = $('#' + id); if (e) e.oninput = ev => { posInfo[k] = ev.target.value; }; });
+  if ($('#pmGo')) $('#pmGo').onclick = () => promoApply(sub);
+  if ($('#pmNo')) $('#pmNo').onclick = () => { promoReset(); drawCart(); };
   if ($('#cD')) $('#cD').onchange = e => { posDisc = e.target.value; drawCart(); };
   if ($('#cR')) $('#cR').oninput = e => { posReason = e.target.value; };
   if ($('#cRef')) $('#cRef').oninput = e => { posRef = e.target.value; };
   if ($('#cC')) $('#cC').onchange = e => { posCash = e.target.value; drawCart(); };
   document.querySelectorAll('#cartP [data-q]').forEach(b => b.onclick = () => { posCash = String(b.dataset.q); drawCart(); });
   $('#cHold').onclick = () => { const h = heldGet(); h.push({at: Date.now(), cart: {...cart}, disc: posDisc, reason: posReason}); heldSet(h); cart = {}; posDisc = ''; posReason = ''; posCash = ''; posKey = null; toast(t('held_saved')); pagePOS(); };
-  $('#cClr').onclick = () => { cart = {}; posDisc = ''; posReason = ''; posCash = ''; posRef = ''; posKey = null; drawGrid(); drawCart(); };
+  $('#cClr').onclick = () => { promoReset(); cart = {}; posDisc = ''; posReason = ''; posCash = ''; posRef = ''; posKey = null; drawGrid(); drawCart(); };
   $('#cGo').onclick = () => checkout(total, disc);
+}
+async function promoApply(sub){
+  const code = $('#pmC').value.trim().toUpperCase(), phone = $('#pmP').value.trim();
+  if (!sub) return toast(t('cart_empty'), true);
+  let cd = 0, info = [], pts = 0, pval = 0, name = posPromo.name;
+  if (code) { const {data, error} = await sb.rpc('coupon_check', {p_code: code, p_branch: posBranch, p_subtotal: sub, p_phone: phone || null});
+    if (error) return toast(oErr(error.message), true);
+    if (!data.ok) { posPromo = {...posPromo, code, phone, cdisc: 0, subAt: -1, info: '❌ ' + cpErr(data.error)}; return drawCart(); }
+    cd = num(data.discount); info.push('✅ ' + esc(data.name || code) + ': -' + money(cd)); }
+  if (phone) { const {data} = await sb.rpc('loyalty_check', {p_phone: phone, p_subtotal: sub - cd});
+    if (data && data.found) { name = data.name || ''; info.push('⭐ ' + esc(data.name || '') + ' — ' + data.points + ' ' + L('نقطة', 'pts'));
+      if (data.enabled && num(data.max_value) > 0 && confirm(L('الزبون عنده ' + data.points + ' نقطة. تستبدلهم بخصم ' + data.max_value + ' جنيه؟', 'Redeem points for ' + data.max_value + ' EGP off?'))) {
+        pval = num(data.max_value); pts = Math.round(pval / num(data.redeem_value) * num(data.redeem_points)); info.push('➖ ' + money(pval)); } }
+    else if (data && data.enabled) { name = prompt(L('زبون جديد: اسمه؟ (اختياري)', 'New customer: name? (optional)')) || ''; } }
+  if (!cd && !pval && !phone) return toast(L('اكتب كود أو موبايل', 'Enter a code or phone'), true);
+  posPromo = {code: cd ? code : '', cdisc: cd, phone, name, pts, pval, subAt: (cd || pval) ? sub : -1, info: info.join(' · ')};
+  drawCart();
 }
 async function checkout(total, disc){
   const lines = linesOf(cart);
   if (!lines.length) return;
-  if (disc > 0 && !posReason.trim()) return toast(t('err_s_discreason'), true);
+  const usePromo = promoDisc(cartSub()) > 0;
+  if (disc > 0 && !usePromo && !posReason.trim()) return toast(t('err_s_discreason'), true);
   if (posMethod === 'cash' && posCash !== '' && num(posCash) < total) return toast(t('err_s_cash'), true);
   if (posKit && has('page.orders') && posType === 'delivery' && (posInfo.name.trim().length < 2 || posInfo.phone.trim().length < 8 || posInfo.addr.trim().length < 5)) return toast(L('اكتب اسم وموبايل وعنوان الزبون للتوصيل', 'Enter the customer name, phone and address for delivery'), true);
   if (posDelOnline() && ['cash', 'card'].includes(posMethod)) return toast(L('التوصيل بيتدفع أونلاين بس: اختار إنستا باي أو محفظة أو فوري', 'Delivery is paid online only: choose InstaPay, wallet or Fawry'), true);
@@ -386,9 +414,13 @@ async function checkout(total, disc){
   posKey = posKey || uuid();
   const sargs = {p_branch: posBranch, p_lines: lines, p_method: posMethod, p_discount: disc,
     p_reason: disc > 0 ? posReason.trim() : null, p_cash: posMethod === 'cash' && posCash !== '' ? num(posCash) : null, p_key: posKey, p_ref: ['instapay', 'wallet', 'fawry'].includes(posMethod) ? (posRef.trim() || null) : null};
-  let sres; try { sres = navigator.onLine ? await sb.rpc('sale_create', sargs) : {error: {message: 'offline'}}; } catch (e) { sres = {error: {message: 'fetch ' + e.message}}; }
-  const {data, error} = sres;
-  if (error && isNetErr(error.message) && !(posKit && has('page.orders') && posType === 'delivery')) {
+  const pargs = {p_branch: posBranch, p_lines: lines, p_method: posMethod, p_discount: disc, p_coupon: posPromo.code || null, p_phone: posPromo.phone || null, p_name: posPromo.name || null, p_points: posPromo.pts || 0,
+    p_cash: sargs.p_cash, p_key: posKey, p_ref: sargs.p_ref};
+  let sres; try { sres = navigator.onLine ? (usePromo ? await sb.rpc('sale_create_promo', pargs) : await sb.rpc('sale_create', sargs)) : {error: {message: 'offline'}}; } catch (e) { sres = {error: {message: 'fetch ' + e.message}}; }
+  let {data, error} = sres;
+  if (!error && usePromo && data && data.sale_id) data = data.sale_id;
+  if (!error && !usePromo && posPromo.phone && has('coupons.apply') && data) { sb.rpc('sale_post_loyalty', {p_sale: data, p_phone: posPromo.phone, p_name: posPromo.name || null, p_coupon: null, p_points_used: 0}); }
+  if (error && !usePromo && isNetErr(error.message) && !(posKit && has('page.orders') && posType === 'delivery')) {
     cart = {}; posDisc = ''; posReason = ''; posCash = ''; posRef = ''; posKey = null; await posOfflineSave(sargs, total); pagePOS(); return;
   }
   if (error) {
@@ -398,7 +430,7 @@ async function checkout(total, disc){
   }
   const cash = posMethod === 'cash' ? posCash : '';
   if (posKit && has('page.orders')) { const r = await sb.rpc('qr_ticket_from_sale', {p_sale: data, p_type: posType, p_table: posInfo.table, p_name: posInfo.name, p_phone: posInfo.phone, p_address: posInfo.addr, p_note: null}); toast(r.error ? L('اتسجّلت الفاتورة بس تعذّر الإرسال للمطبخ: ', 'Sale saved but sending to kitchen failed: ') + r.error.message : '👨‍🍳 ' + L('اتبعت للمطبخ', 'Sent to the kitchen'), !!r.error); posInfo = {table: '', name: '', phone: '', addr: ''}; }
-  cart = {}; posDisc = ''; posReason = ''; posCash = ''; posRef = ''; posKey = null;
+  cart = {}; posDisc = ''; posReason = ''; posCash = ''; posRef = ''; posKey = null; promoReset();
   await showReceipt(data, cash);
   pagePOS();
 }

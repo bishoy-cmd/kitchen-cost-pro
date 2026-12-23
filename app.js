@@ -3,7 +3,7 @@ const sb = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
 
 const I18N = {
 ar:{app_name:'كيتشن كوست برو',email:'اسم المستخدم (حروف إنجليزية أو أرقام)',password:'الكود (6 أرقام أو أكتر)',full_name:'الاسم الكامل',login:'تسجيل الدخول',signup:'إنشاء حساب',logout:'خروج',
- dashboard:'لوحة التحكم',ingredients:'المكونات',categories:'التصنيفات',suppliers:'الموردون',branches:'الفروع',users:'المستخدمون والصلاحيات',audit:'سجل التدقيق',settings:'الإعدادات',
+ handover:'دفتر التسليم', alerts:'التنبيهات والمتابعة', coupons:'الكوبونات والعملاء', dashboard:'لوحة التحكم',ingredients:'المكونات',categories:'التصنيفات',suppliers:'الموردون',branches:'الفروع',users:'المستخدمون والصلاحيات',audit:'سجل التدقيق',settings:'الإعدادات',
  add:'إضافة',edit:'تعديل',save:'حفظ',cancel:'إلغاء',search:'بحث...',archive:'أرشفة',restore:'استعادة',actions:'إجراءات',
  code:'الكود',name:'الاسم',name_ar:'الاسم بالعربية',name_en:'الاسم بالإنجليزية',category_id:'التصنيف',base_unit_id:'الوحدة الأساسية',purchase_unit_id:'وحدة الشراء',
  conversion_factor:'معامل التحويل (1 وحدة شراء = ؟ وحدة أساسية)',min_stock:'الحد الأدنى للمخزون',preferred_supplier_id:'المورد المفضل',track_expiry:'تتبع الصلاحية',
@@ -15,7 +15,7 @@ ar:{app_name:'كيتشن كوست برو',email:'اسم المستخدم (حرو
  role_owner:'المالك',role_accounting_manager:'مدير الحسابات',role_operations_manager:'مدير العمليات',role_branch_manager:'مدير فرع',role_storekeeper:'أمين مخزن',role_chef:'شيف / مدير إنتاج',role_employee:'موظف',
  check_email:'تم إنشاء الحساب. افحص بريدك لتأكيده ثم سجّل الدخول.',coming:'',transfers:'التحويلات',production:'الإنتاج',expenses:'المصروفات',overhead:'تكاليف التشغيل',waste:'الفاقد والهدر',payables:'مستحقات الموردين',treasury:'الخزينة والبنك',finance:'المالية والضريبة',stocktake:'الجرد الفعلي',insights:'التحليل والرقابة',hr:'الموظفين والمرتبات',assets:'الأصول الثابتة',backup:'النسخ الاحتياطي',analytics:'التحليلات',orders:'طلبات الترابيزات',kitchen:'شاشة المطبخ',qrmgr:'منيو QR',catering:'الكيترينج',combos:'الكومبو',theme:'المظهر',theme_light:'فاتح',theme_dark:'غامق',theme_auto:'تلقائي (حسب الجهاز)',inactive_acc:'حسابك غير مفعّل. كلّم المالك.'},
 en:{app_name:'Kitchen Cost Pro',email:'Username (letters or numbers)',password:'Code (6+ characters)',full_name:'Full name',login:'Sign in',signup:'Sign up',logout:'Sign out',
- dashboard:'Dashboard',ingredients:'Ingredients',categories:'Categories',suppliers:'Suppliers',branches:'Branches',users:'Users & Permissions',audit:'Audit Log',settings:'Settings',
+ handover:'Handover book', alerts:'Alerts & insights', coupons:'Coupons & customers', dashboard:'Dashboard',ingredients:'Ingredients',categories:'Categories',suppliers:'Suppliers',branches:'Branches',users:'Users & Permissions',audit:'Audit Log',settings:'Settings',
  add:'Add',edit:'Edit',save:'Save',cancel:'Cancel',search:'Search...',archive:'Archive',restore:'Restore',actions:'Actions',
  code:'Code',name:'Name',name_ar:'Arabic name',name_en:'English name',category_id:'Category',base_unit_id:'Base unit',purchase_unit_id:'Purchase unit',
  conversion_factor:'Conversion factor (1 purchase unit = ? base units)',min_stock:'Minimum stock',preferred_supplier_id:'Preferred supplier',track_expiry:'Track expiry',
@@ -66,6 +66,7 @@ function applyTheme(){
   const tc = document.querySelector('meta[name=theme-color]'); if (tc) tc.content = dark ? '#08111f' : '#0f766e';
 }
 const ACCENTS = {
+  violet:{n:'بنفسجي (شكل فودكس)',e:'Violet',l:['#5b3df5','#4b2fd6','#5b3df5','#ffffff'],d:['#7c5cff','#5b3df5','#c4b5fd','#14122a']},
   teal:{n:'أخضر مزرق',e:'Teal',l:['#0f766e','#115e59','#0f766e','#0b3b38'],d:['#0d9488','#0f766e','#2dd4bf','#08111f']},
   indigo:{n:'نيلي',e:'Indigo',l:['#4f46e5','#4338ca','#4f46e5','#1e1b4b'],d:['#6366f1','#4f46e5','#a5b4fc','#0f1020']},
   emerald:{n:'زمردي',e:'Emerald',l:['#059669','#047857','#059669','#064e3b'],d:['#10b981','#059669','#6ee7b7','#06190f']},
@@ -73,13 +74,13 @@ const ACCENTS = {
   amber:{n:'برتقالي',e:'Amber',l:['#d97706','#b45309','#b45309','#451a03'],d:['#f59e0b','#d97706','#fcd34d','#1a1006']},
   slate:{n:'رمادي أنيق',e:'Slate',l:['#334155','#1e293b','#334155','#0f172a'],d:['#64748b','#475569','#cbd5e1','#0a0f1a']}
 };
-const accentKey = () => { try { return localStorage.getItem('accent') || 'teal'; } catch (e) { return 'teal'; } };
+const accentKey = () => { try { return localStorage.getItem('accent') || 'violet'; } catch (e) { return 'teal'; } };
 function applyAccent(){
-  const a = ACCENTS[accentKey()] || ACCENTS.teal, dark = document.documentElement.dataset.theme === 'dark', v = dark ? a.d : a.l, st = document.documentElement.style;
-  if (accentKey() === 'teal') { ['--pri','--pri2','--prt','--side'].forEach(k => st.removeProperty(k)); return; }
+  const a = ACCENTS[accentKey()] || ACCENTS.violet, dark = document.documentElement.dataset.theme === 'dark', v = dark ? a.d : a.l, st = document.documentElement.style;
+    document.documentElement.dataset.sl = v[3].toLowerCase() === '#ffffff' ? '1' : '0';
   st.setProperty('--pri', v[0]); st.setProperty('--pri2', v[1]); st.setProperty('--prt', v[2]); st.setProperty('--side', v[3]);
 }
-function setAccent(k){ try { localStorage.setItem('accent', k); } catch (e) {} applyAccent(); const tc = document.querySelector('meta[name=theme-color]'); if (tc && !(document.documentElement.dataset.theme === 'dark')) tc.content = (ACCENTS[k] || ACCENTS.teal).l[0]; }
+function setAccent(k){ try { localStorage.setItem('accent', k); } catch (e) {} applyAccent(); const tc = document.querySelector('meta[name=theme-color]'); if (tc && !(document.documentElement.dataset.theme === 'dark')) tc.content = (ACCENTS[k] || ACCENTS.violet).l[0]; }
 function setTheme(m){ try { localStorage.setItem('theme', m); } catch (e) {} applyTheme(); paintThemeBtn(); }
 const paintThemeBtn = () => { const b = $('#thBtn'); if (b) b.textContent = {light:'☀️', dark:'🌙', auto:'🌓'}[themeMode()]; };
 function cycleTheme(){ setTheme({light:'dark', dark:'auto', auto:'light'}[themeMode()]); }
@@ -158,29 +159,57 @@ const NAV = [
   {k:'dashboard',i:'▦',perm:'page.dashboard'},{k:'pos',i:'🛒',perm:'sales.pos'},{k:'sales',i:'💰',perm:'page.sales'},{k:'menu',i:'📋',perm:'sales.menu'},{k:'combos',i:'🎁',perm:'page.combos'},
   {k:'items',l:'ingredients',i:'🧂',perm:'page.items'},{k:'categories',i:'🏷️',perm:'page.categories'},{k:'suppliers',i:'🚚',perm:'page.suppliers'},{k:'recipes',i:'🍲',perm:'page.recipes'},
   {k:'inventory',i:'📦',perm:'page.inventory'},{k:'purchases',i:'🧾',perm:'page.purchases'},{k:'transfers',i:'🔁',perm:'page.transfers'},{k:'production',i:'👨‍🍳',perm:'page.production'},{k:'expenses',i:'💸',perm:'page.expenses'},{k:'overhead',i:'🏢',perm:'page.overhead'},{k:'waste',i:'🗑️',perm:'page.waste'},{k:'stocktake',i:'📋',perm:'page.stocktake'},{k:'insights',i:'🔎',perm:'page.insights'},{k:'payables',i:'🧾',perm:'page.payables'},{k:'treasury',i:'🏦',perm:'page.treasury'},{k:'finance',i:'📈',perm:'page.finance'},{k:'hr',i:'👥',perm:'page.hr'},{k:'assets',i:'🏗️',perm:'page.assets'},{k:'backup',i:'💾',perm:'page.backup'},{k:'catering',i:'🍽️',perm:'page.catering'},{k:'orders',i:'🛎️',perm:'page.orders'},{k:'kitchen',i:'👩‍🍳',perm:'page.kitchen'},{k:'qrmgr',i:'📱',perm:'qr.manage'},{k:'analytics',i:'📊',perm:'page.analytics'},
+  {k:'handover',i:'📝',perm:'page.handover'},{k:'alerts',i:'🔔',perm:'page.alerts'},{k:'coupons',i:'🎟️',perm:'page.coupons'},
   {k:'branches',i:'🏬',perm:'page.branches'},{k:'users',i:'👥',owner:true},{k:'audit',i:'📜',perm:'audit.view'},{k:'settings',i:'⚙️',perm:'settings.manage'}
 ];
+const NAV_GROUPS = [
+  ['g_main', '🏠', 'الرئيسية', 'Home', ['dashboard', 'handover', 'alerts']],
+  ['g_sales', '🛒', 'المبيعات والطلبات', 'Sales & orders', ['pos', 'orders', 'kitchen', 'sales', 'coupons', 'catering', 'qrmgr']],
+  ['g_menu', '🍽️', 'المنيو والتكلفة', 'Menu & costing', ['menu', 'combos', 'recipes', 'items', 'categories']],
+  ['g_stock', '📦', 'المخزون والمشتريات', 'Stock & purchasing', ['inventory', 'purchases', 'suppliers', 'transfers', 'production', 'waste', 'stocktake']],
+  ['g_fin', '💼', 'المالية', 'Finance', ['expenses', 'overhead', 'payables', 'treasury', 'finance', 'assets']],
+  ['g_rep', '📊', 'التقارير', 'Reports', ['analytics', 'insights']],
+  ['g_team', '👥', 'الفريق والإدارة', 'Team & admin', ['hr', 'users', 'branches', 'audit', 'backup', 'settings']]
+];
+const grpOpen = () => { try { return JSON.parse(localStorage.getItem('kcp_grp') || '{}'); } catch (e) { return {}; } };
+function navHtml(items){
+  const open = grpOpen(), seen = new Set(), q = (window.navQ || '').trim().toLowerCase();
+  const btn = n => `<button class="nav ${page===n.k?'on':''}" data-p="${n.k}"><span>${n.i}</span>${t(n.l||n.k)}</button>`;
+  let h = `<input class="navq" id="navQ" placeholder="🔍 ${lang === 'ar' ? 'دوّر في القائمة' : 'Search menu'}" value="${esc(window.navQ || '')}">`;
+  NAV_GROUPS.forEach(([gk, ic, ar, en, keys]) => {
+    const its = keys.map(k => items.find(n => n.k === k)).filter(Boolean); its.forEach(n => seen.add(n.k));
+    const vis = q ? its.filter(n => t(n.l||n.k).toLowerCase().includes(q)) : its; if (!vis.length) return;
+    const isOpen = q ? true : (open[gk] !== undefined ? open[gk] : (gk === 'g_main' || its.some(n => n.k === page)));
+    h += `<div class="ng ${isOpen ? 'open' : ''}"><button class="nh" data-g="${gk}"><span>${ic}</span>${lang === 'ar' ? ar : en}<i>▾</i></button><div class="nb">${vis.map(btn).join('')}</div></div>`;
+  });
+  const rest = items.filter(n => !seen.has(n.k) && (!q || t(n.l||n.k).toLowerCase().includes(q)));
+  if (rest.length) h += `<div class="ng open"><button class="nh" data-g="g_x"><span>🧩</span>${lang === 'ar' ? 'أخرى' : 'Other'}<i>▾</i></button><div class="nb">${rest.map(btn).join('')}</div></div>`;
+  return h;
+}
 function render(){
   const items = NAV.filter(n => (!n.owner || me.role==='owner') && has(n.perm));
   if (!items.some(n => n.k === page)) page = ((has('page.kitchen') && !has('sales.pos') && items.find(n => n.k === 'kitchen')) || items[0]).k;
   $('#app').innerHTML = `<div class="shell">
     <aside class="side" id="side"><h2>${t('app_name')}</h2>
-      ${items.map(n => `<button class="nav ${page===n.k?'on':''}" data-p="${n.k}"><span>${n.i}</span>${t(n.l||n.k)}</button>`).join('')}
+      ${navHtml(items)}
     </aside>
     <div class="main">
       <div class="top"><button class="btn g s" id="menuBtn">☰</button><span class="sp"></span>
         <span>${esc(me.full_name)} · ${t('role_'+me.role)}</span><button class="btn g s" id="thBtn" title="${t('theme')}"></button>${langBtn()}<button class="btn g s" id="out">${t('logout')}</button></div>
       <div class="content" id="content"></div>
     </div></div>`;
-  document.querySelectorAll('.nav').forEach(b => b.onclick = () => { page = b.dataset.p; recipeView = null; poView = null; stView = null; catView = null; catEd = null; render(); });
+  const bindNav = () => { document.querySelectorAll('.nav').forEach(b => b.onclick = () => { page = b.dataset.p; recipeView = null; poView = null; stView = null; catView = null; catEd = null; window.navQ = ''; render(); });
+    document.querySelectorAll('.nh').forEach(b => b.onclick = () => { const g = b.parentElement, o = !g.classList.contains('open'); g.classList.toggle('open', o); const m = grpOpen(); m[b.dataset.g] = o; try { localStorage.setItem('kcp_grp', JSON.stringify(m)); } catch (e) {} }); };
+  bindNav();
+  const nq = $('#navQ'); if (nq) nq.oninput = e => { window.navQ = e.target.value; const p = e.target.selectionStart; $('#side').innerHTML = `<h2>${t('app_name')}</h2>` + navHtml(items); bindNav(); const n2 = $('#navQ'); n2.oninput = nq.oninput; n2.focus(); n2.setSelectionRange(p, p); };
   $('#menuBtn').onclick = () => $('#side').classList.toggle('open');
-  paintThemeBtn(); $('#thBtn').onclick = cycleTheme; if (typeof qoBadgeStart === 'function') qoBadgeStart();
+  paintThemeBtn(); $('#thBtn').onclick = cycleTheme; if (typeof qoBadgeStart === 'function') qoBadgeStart(); if (typeof hoBadge === 'function') { hoBadge(); clearInterval(hoTimer); hoTimer = setInterval(hoBadge, 90000); }
   $('#out').onclick = async () => { await sb.auth.signOut(); me = null; renderAuth(); };
   route();
 }
 function route(){
   if (MODULES[page]) return renderCrud(page);
-  ({dashboard:pageDashboard, pos:pagePOS, sales:pageSales, menu:pageMenu, recipes:pageRecipes, inventory:pageInventory, purchases:pagePurchases, transfers:pageTransfers, production:pageProduction, expenses:pageExpenses, overhead:pageOverhead, waste:pageWaste, stocktake:pageStocktake, insights:pageInsights, payables:pagePayables, treasury:pageTreasury, finance:pageFinance, hr:pageHR, assets:pageAssets, backup:pageBackup, catering:pageCatering, analytics:pageAnalytics, orders:pageOrdersDesk, kitchen:pageKitchen, qrmgr:pageQR, combos:pageCombos, users:pageUsers, audit:pageAudit, settings:pageSettings}[page] || pageDashboard)();
+  ({dashboard:pageDashboard, pos:pagePOS, sales:pageSales, menu:pageMenu, recipes:pageRecipes, inventory:pageInventory, purchases:pagePurchases, transfers:pageTransfers, production:pageProduction, expenses:pageExpenses, overhead:pageOverhead, waste:pageWaste, stocktake:pageStocktake, insights:pageInsights, payables:pagePayables, treasury:pageTreasury, finance:pageFinance, hr:pageHR, assets:pageAssets, backup:pageBackup, catering:pageCatering, analytics:pageAnalytics, orders:pageOrdersDesk, kitchen:pageKitchen, qrmgr:pageQR, combos:pageCombos, users:pageUsers, audit:pageAudit, handover:pageHandover, alerts:pageAlerts, coupons:pageCoupons, settings:pageSettings}[page] || pageDashboard)();
 }
 
 /* ---------- وحدات CRUD العامة ---------- */

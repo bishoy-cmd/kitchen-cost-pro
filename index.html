@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#0f766e">
+<meta name="theme-color" content="#5b3df5">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -130,6 +130,30 @@ td{border-bottom:1px solid color-mix(in srgb,var(--bd) 70%,transparent)}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media(max-width:800px){.content{padding:12px}.top{padding:8px 12px}.bar h1{font-size:19px}.tabs{border-radius:14px}}
 @media print{.side,.top,#offB{display:none!important}}
+
+/* ===== Phase 14: Foodics-like theme (light sidebar, violet accent, grouped nav) ===== */
+:root{--bg:#f4f5fa;--bd:#e6e8f0;--r:14px}
+:root[data-theme=dark]{--bg:#0f0e1d}
+.ng{margin:2px 0}.nh{display:flex;align-items:center;gap:10px;width:100%;padding:9px 12px;border:0;background:none;color:inherit;font-weight:800;font-size:12.5px;letter-spacing:.2px;cursor:pointer;opacity:.75;text-align:start;border-radius:10px}
+.nh span{width:22px;text-align:center;font-size:15px}.nh i{margin-inline-start:auto;font-style:normal;transition:transform .15s}.ng.open .nh i{transform:rotate(180deg)}
+.nh:hover{opacity:1}.nb{display:none;padding-inline-start:8px}.ng.open .nb{display:block}
+.navq{width:100%;box-sizing:border-box;margin:0 0 8px;padding:8px 10px;border-radius:10px;border:1px solid rgba(128,128,160,.25);background:rgba(128,128,160,.08);color:inherit;font-size:13px}
+.bdg{margin-inline-start:auto;background:#ef4444;color:#fff;border-radius:99px;font-style:normal;font-size:11px;padding:1px 7px;font-weight:700}
+:root[data-sl="1"] .side{background:#fff;color:#1f2037;box-shadow:inset -1px 0 0 var(--bd);border-inline-end:1px solid var(--bd)}
+:root[data-sl="1"] .side h2{color:#1f2037}:root[data-sl="1"] .side h2::before{background:var(--pri);box-shadow:0 0 0 4px color-mix(in srgb,var(--pri) 18%,transparent)}
+:root[data-sl="1"] .nav{color:#4b4d6a}
+:root[data-sl="1"] .nav:hover{background:#f1efff;color:var(--pri)}
+:root[data-sl="1"] .nav.on{background:color-mix(in srgb,var(--pri) 12%,#fff);color:var(--pri);box-shadow:none}
+:root[data-sl="1"] .nav.on::before{background:var(--pri)}
+:root[data-sl="1"] .nh{color:#6b6d8a}
+:root[data-sl="1"][data-theme=dark] .side{background:#17152d;color:#e8e7ff;border-color:#262444}
+:root[data-sl="1"][data-theme=dark] .side h2{color:#fff}:root[data-sl="1"][data-theme=dark] .nav{color:#c9c7ec}:root[data-sl="1"][data-theme=dark] .nh{color:#a9a7d0}
+:root[data-sl="1"][data-theme=dark] .nav:hover,:root[data-sl="1"][data-theme=dark] .nav.on{background:rgba(124,92,255,.18);color:#fff}
+.top{background:#fff;border-bottom:1px solid var(--bd);box-shadow:none}:root[data-theme=dark] .top{background:#17152d;border-color:#262444}
+.card{border:1px solid var(--bd);box-shadow:0 1px 2px rgba(31,32,55,.04);border-radius:var(--r)}
+.btn{border-radius:10px;font-weight:700}.tabs button.on{background:var(--pri);color:#fff}
+th{background:#f7f7fb;color:#6b6d8a;font-size:12px}:root[data-theme=dark] th{background:#1d1b38;color:#a9a7d0}
+@media print{.bdg{display:none}}
 </style>
 </head>
 <body>
@@ -150,6 +174,7 @@ td{border-bottom:1px solid color-mix(in srgb,var(--bd) 70%,transparent)}
 <script src="analytics.js"></script>
 <script src="qr.js"></script>
 <script src="orders.js"></script>
+<script src="ops2.js"></script>
 <script src="app.js"></script>
 <script>if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}</script>
 </body>

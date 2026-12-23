@@ -46,7 +46,6 @@ const statusTag = (s, map) => `<span class="tag ${map[s][1]}">${map[s][0]}</span
 let trWh = '';
 const TRS = () => ({sent: [L('في الطريق', 'In transit'), 'demo'], received: [L('تم الاستلام', 'Received'), ''], cancelled: [L('ملغي', 'Cancelled'), 'off']});
 async function pageTransfers(){
-  await loadSafety();
   const [tr, items] = await Promise.all([sb.from('stock_transfers').select('*').order('sent_at', {ascending: false}).limit(150), loadItemsLite()]);
   if (tr.error) return $('#content').innerHTML = `<div class="card">${esc(tr.error.message)}</div>`;
   const rows = tr.data || [];
@@ -55,7 +54,7 @@ async function pageTransfers(){
   const itemsBy = Object.fromEntries(items.map(i => [i.id, i]));
   const mine = id => REF.branches.some(b => b.id === id);
   const can = has('transfers.send');
-  $('#content').innerHTML = `<div class="bar"><h1>🔁 ${L('التحويلات بين الفروع', 'Branch transfers')}</h1>${exportBtns('trx')}${can ? `<button class="btn" id="trNew">+ ${L('تحويل جديد', 'New transfer')}</button>` : ''}</div>
+  $('#content').innerHTML = `<div class="bar"><h1>🔁 ${L('التحويلات بين الفروع', 'Branch transfers')}</h1>${exportBtns('trx')}<button class="btn g" id="trPin">🔐 ${L('رقمي السري', 'My PIN')}</button>${has('issue.agree') ? `<button class="btn g" id="trAg">📜 ${L('الخامات المتفق عليها', 'Agreed materials')}</button>` : ''}${me.role === 'owner' ? `<button class="btn g" id="trPol">⚙️</button>` : ''}${can ? `<button class="btn" id="trNew">+ ${L('تحويل جديد', 'New transfer')}</button>` : ''}</div>
     <p style="color:var(--mu);margin-top:0">${L('المخزون بيتخصم من المرسِل فورًا، ومبيدخلش مخزن المستلم إلا لما يأكّد الاستلام. لو المستلم استلم أقل بيكتب ملاحظة.', 'Stock leaves the sender immediately and enters the receiver only after confirmation.')}</p>
     <div class="card tw"><table><thead><tr><th>#</th><th>${L('من', 'From')}</th><th>${L('إلى', 'To')}</th><th>${t('date')}</th><th>${L('البنود', 'Items')}</th><th>${L('الحالة', 'Status')}</th><th></th></tr></thead><tbody>
     ${rows.map(r => `<tr><td>${esc(r.transfer_no)}</td><td>${esc(r.from_name || '')}</td><td>${esc(r.to_name || '')}</td><td>${df(r.sent_at)}</td>
@@ -65,8 +64,11 @@ async function pageTransfers(){
     rows: rows.flatMap(r => agg(ls || [], r.id).map(a => [r.transfer_no, r.from_name, r.to_name, df(r.sent_at), nm(itemsBy[a.item_id]), a.sent, a.recv, TRS()[r.status][0]]))}));
   const agg = (all, id) => { const m = {}; all.filter(l => l.transfer_id === id).forEach(l => { const a = m[l.item_id] = m[l.item_id] || {item_id: l.item_id, sent: 0, recv: 0}; a.sent += Number(l.qty_sent); a.recv += Number(l.qty_received); }); return Object.values(m); };
   document.querySelectorAll('[data-d]').forEach(b => b.onclick = () => trDetails(rows.find(r => r.id === b.dataset.d), agg(ls || [], b.dataset.d), itemsBy, mine));
+  TRITEMS = items; $('#trPin').onclick = () => pinSetup();
+  if ($('#trAg')) $('#trAg').onclick = () => agreementsEditor(items); if ($('#trPol')) $('#trPol').onclick = issuePolicyModal;
   if (can) $('#trNew').onclick = () => trForm(items);
 }
+let TRITEMS = [];
 function trDetails(r, lines, itemsBy, mine){
   const canRecv = r.status === 'sent' && has('transfers.receive') && mine(r.to_branch_id);
   const canCancel = r.status === 'sent' && ((has('transfers.send') && mine(r.branch_id)) || canRecv);
@@ -77,12 +79,14 @@ function trDetails(r, lines, itemsBy, mine){
     ${lines.map(l => `<tr><td>${esc(iNm(itemsBy[l.item_id]))}</td><td>${nq(l.sent)} ${esc(bu(l.item_id))}</td><td>${canRecv ? `<input type="number" step="any" min="0" max="${l.sent}" value="${l.sent}" data-rc="${l.item_id}" style="width:100px">` : (r.status === 'received' ? nq(l.recv) : '—')}</td></tr>`).join('')}</tbody></table>
     ${r.receive_note ? `<p>📝 ${esc(r.receive_note)}</p>` : ''}${r.cancel_reason ? `<p>❌ ${esc(r.cancel_reason)}</p>` : ''}
     ${canRecv ? `<div class="fl" style="margin-top:8px"><label>${L('ملاحظة (إجباري لو المستلم أقل)', 'Note (required if less than sent)')}</label><input id="rcN"></div>` : ''}
-    <div class="bar" style="margin-top:10px">${canRecv ? `<button class="btn" id="rcOk">✅ ${L('تأكيد الاستلام', 'Confirm receipt')}</button>` : ''}${canCancel ? `<button class="btn g" id="rcNo">↩️ ${L('إلغاء / رفض (يرجع للمرسل)', 'Cancel / reject (returns to sender)')}</button>` : ''}<button class="btn g" id="rcX">${t('cancel')}</button></div>`);
+    <div class="bar" style="margin-top:10px">${canRecv ? `<button class="btn" id="rcOk">✅ ${L('تأكيد الاستلام', 'Confirm receipt')}</button>` : ''}${canCancel ? `<button class="btn g" id="rcNo">↩️ ${L('إلغاء / رفض (يرجع للمرسل)', 'Cancel / reject (returns to sender)')}</button>` : ''}<button class="btn g" id="rcP">🖨️ ${L('طباعة إذن الصرف', 'Print slip')}</button><button class="btn g" id="rcX">${t('cancel')}</button></div>`);
+  o.querySelector('#rcP').onclick = () => issueSlipPrint(r.id);
   o.querySelector('#rcX').onclick = () => o.remove();
   if (canRecv) o.querySelector('#rcOk').onclick = async () => {
     const recv = [...o.querySelectorAll('[data-rc]')].map(i => ({item_id: i.dataset.rc, qty: Number(i.value) || 0}));
-    const {error} = await orpc('transfer_receive', {p_id: r.id, p_received: recv, p_note: o.querySelector('#rcN').value.trim() || null}, L('تم الاستلام وإضافة المخزون', 'Received'));
-    if (!error) { o.remove(); pageTransfers(); }
+    const note = o.querySelector('#rcN').value.trim() || null;
+    const res = await issueReceiveSigned(r.id, recv, note);
+    if (res) { toast(L('تم الاستلام والإمضاء', 'Received & signed')); o.remove(); pageTransfers(); }
   };
   if (canCancel) o.querySelector('#rcNo').onclick = async () => {
     const why = prompt(L('سبب الإلغاء؟', 'Reason?')); if (why === null) return;
@@ -101,8 +105,8 @@ async function trForm(items){
     <div class="fl"><label>${L('من مخزن', 'From warehouse')}</label><select id="tF">${myWh.map(w => `<option value="${w.id}" ${w.id === trWh ? 'selected' : ''}>${esc(brName(w.branch_id))} / ${esc(nm(w))}</option>`).join('')}</select></div>
     <div class="fl"><label>${L('إلى مخزن', 'To warehouse')}</label><select id="tT"></select></div>
     <div id="tRows"></div><div class="bar"><button class="btn g s" id="tAdd">+ ${L('صنف', 'Item')}</button></div>
+    <div class="fl"><label>🎯 ${L('الغرض: هيتعمل بالخامات دي إيه؟ *', 'Purpose: what will be made with these? *')}</label><input id="tP" maxlength="200"></div>
     <div class="fl"><label>${t('notes')}</label><input id="tN"></div>
-    ${safetyMini(FSAFE || FS_DEF, 'transfer')}
     <div class="bar"><button class="btn" id="tS">${L('إرسال التحويل', 'Send transfer')}</button><button class="btn g" id="tX">${t('cancel')}</button></div>`);
   const drawTo = () => { const f = o.querySelector('#tF').value; o.querySelector('#tT').innerHTML = tg.filter(x => x.warehouse_id !== f).map(x => `<option value="${x.warehouse_id}">${esc(lang === 'ar' ? x.branch_ar : (x.branch_en || x.branch_ar))} / ${esc(lang === 'ar' ? x.name_ar : (x.name_en || x.name_ar))}</option>`).join(''); };
   const loadStock = async () => { trWh = o.querySelector('#tF').value; const {data} = await sb.from('inventory_lots').select('item_id,qty_remaining').eq('warehouse_id', trWh).gt('qty_remaining', 0);
@@ -128,8 +132,10 @@ async function trForm(items){
     if (!lines.length) return toast(L('ضيف صنف وكمية', 'Add an item and quantity'), true);
     if (!o.querySelector('#tT').value) return toast(L('اختار المخزن المستلم', 'Choose destination'), true);
     const b = o.querySelector('#tS'); b.disabled = true;
-    const {error} = await orpc('transfer_send', {p_from: trWh, p_to: o.querySelector('#tT').value, p_lines: lines, p_notes: o.querySelector('#tN').value.trim() || null}, L('تم إرسال التحويل', 'Transfer sent'));
-    if (error) b.disabled = false; else { o.remove(); pageTransfers(); }
+    const purpose = o.querySelector('#tP').value.trim();
+    if (purpose.length < 3) { b.disabled = false; return toast(L('اكتب الغرض (هيتعمل بالخامات إيه)', 'Enter the purpose'), true); }
+    const res = await issueSendSigned({from: trWh, to: o.querySelector('#tT').value, lines, notes: o.querySelector('#tN').value.trim() || null, purpose});
+    if (!res) b.disabled = false; else { toast(L('تم الصرف والإمضاء: ابعت للمستلم يمضي', 'Issued & signed')); o.remove(); pageTransfers(); if (res.id && confirm(L('تطبع إذن الصرف؟', 'Print the slip?'))) issueSlipPrint(res.id); }
   };
 }
 
@@ -137,7 +143,6 @@ async function trForm(items){
 let prBranch = '', prDate = lcl(new Date()), prTab = 'day'; const prPer = {k: 'week', from: '', to: ''};
 const PRS = () => ({planned: [L('مخطط', 'Planned'), 'demo'], done: [L('تم', 'Done'), ''], cancelled: [L('ملغي', 'Cancelled'), 'off']});
 async function pageProduction(){
-  await loadSafety();
   const brs = myBrs(); if (!brs.length) return $('#content').innerHTML = `<div class="card">${t('no_branch')}</div>`;
   if (!brs.some(b => b.id === prBranch)) prBranch = brs[0].id;
   $('#content').innerHTML = `<div class="bar"><h1>👨‍🍳 ${L('الإنتاج', 'Production')}</h1>
@@ -148,7 +153,7 @@ async function pageProduction(){
   prTab === 'day' ? prDay() : prReport();
 }
 async function prDay(){
-  const [{data, error}, {data: rc}] = await Promise.all([sb.from('production_batches').select('id,batch_no,branch_id,recipe_id,plan_date,planned_qty,produced_qty,wasted_qty,waste_reason,status,notes,created_at').eq('branch_id', prBranch).eq('plan_date', prDate).order('created_at'), sb.from('recipes').select('id,code,name_ar,name_en,emoji,servings,is_active').order('name_ar')]);
+  const [{data, error}, {data: rc}] = await Promise.all([sb.from('production_batches').select('*').eq('branch_id', prBranch).eq('plan_date', prDate).order('created_at'), sb.from('recipes').select('id,code,name_ar,name_en,emoji,servings,is_active').order('name_ar')]);
   if (error) return $('#prBody').innerHTML = `<div class="card">${esc(error.message)}</div>`;
   const rb = Object.fromEntries((rc || []).map(r => [r.id, r])); const can = has('production.manage');
   $('#prBody').innerHTML = `<div class="bar"><input type="date" id="prD" value="${prDate}" style="max-width:170px">${can ? `<button class="btn" id="prNew">+ ${L('خطة إنتاج', 'Plan production')}</button>` : ''}</div>
@@ -170,7 +175,6 @@ async function prDay(){
       const o = openModal(`<h3>✅ ${esc(bt.batch_no)} — ${esc(iNm(rb[bt.recipe_id]))}</h3><div class="fl"><label>${L('المنتج فعلًا', 'Produced')}</label><input id="cP" type="number" min="0" step="1" value="${bt.planned_qty}"></div>
         <div class="fl"><label>${L('منهم هالك', 'Of which wasted')}</label><input id="cW" type="number" min="0" step="1" value="0"></div>
         <div class="fl" id="cRw" style="display:none"><label>${L('سبب الهالك *', 'Waste reason *')}</label><input id="cR"></div>
-        ${safetyMini(FSAFE || FS_DEF, 'production')}
         <div class="bar"><button class="btn" id="cS">${t('save')}</button><button class="btn g" id="cX">${t('cancel')}</button></div>`);
       o.querySelector('#cW').oninput = e => o.querySelector('#cRw').style.display = Number(e.target.value) > 0 ? '' : 'none';
       o.querySelector('#cX').onclick = () => o.remove();
@@ -222,8 +226,7 @@ async function pageExpenses(){
   bindExport('exx', () => ({name: 'expenses', title: L('المصروفات', 'Expenses'), head: ['#', t('date'), L('الفرع', 'Branch'), L('النوع', 'Category'), L('المستفيد', 'Payee'), L('المبلغ', 'Amount'), L('الدفع', 'Method'), t('notes'), L('الحالة', 'Status')],
     rows: rows.map(e => [e.expense_no, e.expense_date, bn(e.branch_id), mname(catBy[e.category_id] || {}), e.payee || '', Number(e.amount), e.method, e.notes || '', e.status === 'void' ? L('ملغي', 'Void') : ''])}));
   document.querySelectorAll('[data-v]').forEach(b => b.onclick = async () => { const why = prompt(L('سبب الإلغاء؟', 'Reason?')); if (why === null) return; const {error} = await orpc('expense_void', {p_id: b.dataset.v, p_reason: why}); if (!error) pageExpenses(); });
-  if (can) $('#exNew').onclick = async () => {
-    const accs = typeof accOptions === 'function' ? await accOptions() : [];
+  if (can) $('#exNew').onclick = () => {
     const o = openModal(`<h3>${L('مصروف جديد', 'New expense')}</h3>
       <div class="fl"><label>${L('الفرع', 'Branch')}</label><select id="eB">${brs.map(b => `<option value="${b.id}" ${exBranch === b.id ? 'selected' : ''}>${esc(nm(b))}</option>`).join('')}${has('expenses.general') ? `<option value="" ${exBranch === '__gen' ? 'selected' : ''}>${L('مصروف عام (مش لفرع)', 'General (no branch)')}</option>` : ''}</select></div>
       <div class="fl"><label>${L('النوع', 'Category')}</label><select id="eC">${(cats.data || []).filter(c => c.is_active).map(c => `<option value="${c.id}">${esc(nm(c))}</option>`).join('')}</select></div>
@@ -231,11 +234,10 @@ async function pageExpenses(){
       <div class="fl"><label>${t('date')}</label><input id="eD" type="date" value="${lcl(new Date())}"></div>
       <div class="fl"><label>${L('المستفيد / المورد', 'Payee')}</label><input id="eP"></div>
       <div class="fl"><label>${L('طريقة الدفع', 'Method')}</label><select id="eM"><option value="cash">${L('كاش', 'Cash')}</option><option value="card">${L('كارت', 'Card')}</option><option value="transfer">${L('تحويل', 'Transfer')}</option></select></div>
-      ${accs.length ? `<div class="fl"><label>${L('يُصرف من حساب (اختياري)', 'Paid from account (optional)')}</label><select id="eAc"><option value="">— ${L('بدون تسجيل في الخزينة', 'Do not post to treasury')} —</option>${accs.map(x => `<option value="${x.id}">${esc(lang === 'ar' ? x.name_ar : (x.name_en || x.name_ar))}</option>`).join('')}</select></div>` : ''}
       <div class="fl"><label>${t('notes')}</label><input id="eN"></div><div class="bar"><button class="btn" id="eS">${t('save')}</button><button class="btn g" id="eX">${t('cancel')}</button></div>`);
     o.querySelector('#eX').onclick = () => o.remove();
     o.querySelector('#eS').onclick = async () => { const a = Number(o.querySelector('#eA').value); if (!(a > 0)) return toast(L('اكتب المبلغ', 'Enter amount'), true);
-      const {error} = await orpc('expense_add', {p_branch: o.querySelector('#eB').value || null, p_category: o.querySelector('#eC').value, p_amount: a, p_date: o.querySelector('#eD').value, p_payee: o.querySelector('#eP').value.trim() || null, p_method: o.querySelector('#eM').value, p_notes: o.querySelector('#eN').value.trim() || null, p_account: (o.querySelector('#eAc') || {}).value || null});
+      const {error} = await orpc('expense_add', {p_branch: o.querySelector('#eB').value || null, p_category: o.querySelector('#eC').value, p_amount: a, p_date: o.querySelector('#eD').value, p_payee: o.querySelector('#eP').value.trim() || null, p_method: o.querySelector('#eM').value, p_notes: o.querySelector('#eN').value.trim() || null});
       if (!error) { o.remove(); pageExpenses(); } };
   };
 }

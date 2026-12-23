@@ -2,7 +2,7 @@
 const L = (a, e) => lang === 'ar' ? a : e;
 const PGRP = {pages: ['الصفحات الظاهرة له', 'Visible pages'], items: ['المكونات والأطباق', 'Ingredients & dishes'], stock: ['المخزون والإنتاج', 'Stock & production'],
   sales: ['المبيعات', 'Sales'], money: ['المصروفات', 'Expenses'], system: ['النظام', 'System']};
-const ASSIGN_ROLES = ['operations_manager', 'accounting_manager', 'branch_manager', 'storekeeper', 'chef', 'employee', 'cashier'];
+const ASSIGN_ROLES = ['accounting_manager','operations_manager','branch_manager','storekeeper','chef','employee','cashier'];
 let admTab = 'users';
 const ADM = {users: [], cat: [], rp: {}};
 
